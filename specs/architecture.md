@@ -1,6 +1,6 @@
 # Architecture
 
-The M0 runtime has three parts. The Python package serves a liveness endpoint at `GET /api/v1/health` with the response `{"status":"ok"}`. It can answer before a database or model is configured. The React development shell requests that endpoint to display availability. A separate local Compose service provides PostgreSQL and pgvector for development and integration checks. Product components below describe the target design for M1 onward.
+The M0 runtime has three parts. The Python package serves a liveness endpoint at `GET /api/v1/health` with the response `{"status":"ok"}`. It can answer before a database or model is configured. The React development shell requests that endpoint to display availability. A separate local Compose service provides PostgreSQL and pgvector for development and integration checks. M1 adds the document endpoints and transactional store described below. Search and generation remain planned.
 
 ## Boundaries and dependencies
 
@@ -17,7 +17,7 @@ Keep v1 wire models separate from internal types. Clients tolerate additive resp
 
 ## M1 indexing contracts
 
-The architect owns the shared value types in the future `src/atlas_knowledge/domain/documents.py` and port definitions in `src/atlas_knowledge/application/indexing.py`. These contracts let parser, chunker and storage work proceed against the same examples before integration.
+The architect owns the shared value types in `src/atlas_knowledge/domain/documents.py` and port definitions in `src/atlas_knowledge/application/indexing.py`. These contracts let parser, chunker and storage work proceed against the same examples before integration.
 
 | Value | Meaning |
 | --- | --- |
@@ -29,9 +29,15 @@ The architect owns the shared value types in the future `src/atlas_knowledge/dom
 
 1. **Parse.** `parse(source) → ordered sections` in `infrastructure/parsing/`. The adapter declares its media types and version. Report unsupported formats, malformed content and documents with no extractable text distinctly. Persist only validated parser metadata. The indexer derives identity, ownership and ACL fields from trusted application inputs.
 2. **Chunk.** `chunk(sections, configuration) → ordered drafts` in `domain/chunking/`. Validate strategy parameters before processing. The same sections and profile produce identical spans in the same order. A draft inherits its section's page and source metadata.
-3. **Publish.** `IndexStore.publish(scope, source_key, digest, profile, sections, chunks, expected_revision) → IndexSnapshot` in `infrastructure/storage/`. Scope contains workspace and collection. The initial expected revision is zero. In one database transaction, validate references, write the immutable version or index representation as needed, and switch the current pointer. If the identical digest and profile are already current, return that snapshot, including on retry. For a different desired state, reject a stale revision with a conflict. Callers must re-read the current state before retrying a conflicting update.
+3. **Publish.** `IndexStore.publish(scope, source_key, digest, profile, sections, chunks, expected_revision, *, media_type) → IndexSnapshot` in `infrastructure/storage/`. Scope contains workspace and collection. The initial expected revision is zero. In one database transaction, validate references, write the immutable version or index representation as needed, and switch the current pointer. If the identical digest and profile are already current, return that snapshot, including on retry. For a different desired state, reject a stale revision with a conflict. Callers must re-read the current state before retrying a conflicting update.
 
-A changed content digest creates a new content version. Reprocessing the same version under a changed profile publishes a new index representation. Readers resolve one published snapshot per source and workspace. Identical bytes under distinct source keys keep distinct document handles and ACLs. Store-level reuse must respect tenant boundaries and must not expose another document's existence. Failed publication leaves readers on the last complete snapshot.
+The first appearance of a distinct content digest within a document creates an immutable content version. Returning to previously published bytes creates a new publication revision pointing to their original content version. Reprocessing that version under a different profile selects or creates its corresponding index representation. Readers resolve one published snapshot per source and workspace. Identical bytes under distinct source keys keep distinct document handles and ACLs. Store-level reuse must respect tenant boundaries and must not expose another document's existence. Failed publication leaves readers on the last complete snapshot.
+
+## M1 HTTP and access boundary
+
+A document is addressed at `/api/v1/workspaces/{workspace_id}/collections/{collection_id}/documents/{source_key}`. PUT accepts the original document bytes and its media type in Content-Type. The caller supplies `expected_revision` (defaults to zero for creation) and can select a chunking configuration. The response identifies the publication revision, document, content version and profile. GET reads the active publication. GET on `/revisions/{revision}` under the document address reads that immutable publication, including its sections, metadata, chunk spans and original digest. A missing publication returns 404, a stale write 409, an unsupported media type 415, a limit violation 413 and malformed or empty extracted content 422.
+
+M1 authenticates opaque bearer credentials against an operator-managed file of SHA-256 token digests. Each credential binds a named principal to explicit workspace and collection grants. A grant can restrict access to a list of source keys. Grants cover both read and ingestion in M1. Match the requested scope and source before reading the body, parsing, or looking up any publication, including historical reads. Return 401 for a missing or invalid credential and 403 for a valid credential outside its grant. Scope and source identity come from the authorized route. Document content and request headers cannot supply grants. [M1 access and parser isolation decision](../docs/adr/0004-ingestion-boundaries.md)
 
 ## Retrieval, providers and grounded answers
 

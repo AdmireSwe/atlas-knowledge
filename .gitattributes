@@ -1,3 +1,5 @@
 # Preserve POSIX shebangs and dataset digests across checkouts.
 *.sh text eol=lf
 benchmarks/**/*.json text eol=lf
+# The migration ledger verifies the deployed SQL file by digest.
+*.sql text eol=lf

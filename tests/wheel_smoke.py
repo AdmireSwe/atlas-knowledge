@@ -4,10 +4,23 @@ import json
 import socket
 import subprocess
 import sys
+from importlib.resources import files
 from urllib.request import urlopen
+
+from atlas_knowledge.domain.documents import IngestSource
+from atlas_knowledge.infrastructure.parsing import get_parser
+
+
+def check_packaged_ingestion() -> None:
+    assert files("atlas_knowledge.infrastructure.storage").joinpath("0001_index.sql").is_file()
+    source = IngestSource("local", "manuals", "smoke", "text/plain", b"Package check.")
+    sections = get_parser(source.media_type).parse(source)
+    assert [section.text for section in sections] == ["Package check."]
+    print("Installed wheel includes the migration and runs its isolated parser.")
 
 
 def main() -> None:
+    check_packaged_ingestion()
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
