@@ -8,5 +8,5 @@ export default defineConfig({
       "/api": process.env.ATLAS_API_ORIGIN ?? "http://127.0.0.1:8173",
     },
   },
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["src/**/*.test.{ts,tsx}"] },
 });

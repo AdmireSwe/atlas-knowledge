@@ -45,6 +45,13 @@ class _Configuration(BaseModel):
     profiles: dict[str, Annotated[_Remote | _Local | _MiniLM, Field(discriminator="kind")]]
 
 
+def configured_aliases() -> list[str]:
+    path = os.getenv("ATLAS_EMBEDDING_PROFILES_FILE")
+    return (
+        list(_Configuration.model_validate_json(read_configuration(path)).profiles) if path else []
+    )
+
+
 def get_provider(alias: str) -> EmbeddingProvider:
     file = os.environ.get("ATLAS_EMBEDDING_PROFILES_FILE")
     if not file:

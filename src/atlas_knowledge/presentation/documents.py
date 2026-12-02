@@ -2,11 +2,13 @@
 
 import asyncio
 import os
+from collections.abc import Callable
 from email.message import Message
+from functools import partial
 from threading import BoundedSemaphore
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from atlas_knowledge.application.ingestion import ingest
@@ -18,7 +20,7 @@ from atlas_knowledge.infrastructure.parsing import (
     get_parser,
 )
 from atlas_knowledge.infrastructure.storage import PostgresIndexStore
-from atlas_knowledge.presentation.access import PathId, authorize_document
+from atlas_knowledge.presentation.access import Authorization, PathId, check_document
 from atlas_knowledge.presentation.responses import (
     DocumentResponse,
     Publication,
@@ -29,7 +31,6 @@ from atlas_knowledge.presentation.responses import (
 router = APIRouter(
     prefix="/api/v1/workspaces/{workspace_id}/collections/{collection_id}/documents",
     tags=["documents"],
-    dependencies=[Depends(authorize_document)],
     responses={
         401: {"description": "A valid bearer credential is required"},
         403: {"description": "Document outside the credential's grant"},
@@ -39,11 +40,11 @@ router = APIRouter(
 ingestion_slots = BoundedSemaphore(4)
 
 
-def store() -> PostgresIndexStore:
+def store(*, before_commit: Callable[[], object] | None = None) -> PostgresIndexStore:
     dsn = os.getenv("ATLAS_DATABASE_URL")
     if not dsn:
         raise HTTPException(503, "Document storage is not configured.")
-    return PostgresIndexStore(dsn)
+    return PostgresIndexStore(dsn, before_commit=before_commit)
 
 
 async def read_upload(request: Request) -> bytes:
@@ -94,12 +95,17 @@ async def put_document(
     source_key: PathId,
     request: Request,
     response: Response,
+    authorization: Authorization,
     expected_revision: Annotated[int, Query(ge=0, le=2**63 - 2)] = 0,
     strategy: Literal["fixed", "word"] = "fixed",
     size: Annotated[int, Query(ge=1, le=8192)] = 800,
     overlap: Annotated[int, Query(ge=0)] = 0,
 ) -> Publication:
     """Publish raw document bytes within the authenticated grant."""
+    check = partial(
+        check_document, workspace_id, collection_id, source_key, authorization, write=True
+    )
+    await run_in_threadpool(check)
     if request.headers.get("content-encoding", "identity").lower() != "identity":
         raise HTTPException(415, "Only identity content encoding is supported.")
     content_type = request.headers.get("content-type", "")
@@ -116,17 +122,26 @@ async def put_document(
         configuration = normalize_configuration({"size": size, "overlap": overlap})
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    repository = store()
+    repository = store(before_commit=check)
     if not ingestion_slots.acquire(blocking=False):
         raise HTTPException(429, "Ingestion capacity is in use.", headers={"Retry-After": "1"})
     try:
         payload = await read_upload(request)
         source = IngestSource(workspace_id, collection_id, source_key, media_type, payload)
+        await run_in_threadpool(check)
         snapshot = await run_in_threadpool(
-            ingest, source, parser, chunker, configuration, repository, expected_revision
+            ingest,
+            source,
+            parser,
+            chunker,
+            configuration,
+            repository,
+            expected_revision,
+            before_publish=check,
         )
     finally:
         ingestion_slots.release()
+    await run_in_threadpool(check)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Location"] = f"{request.url.path}/revisions/{snapshot.revision}"
     return publication(snapshot)
@@ -134,11 +149,19 @@ async def put_document(
 
 @router.get("/{source_key}", responses={404: {"description": "No current document"}})
 def get_document(
-    workspace_id: PathId, collection_id: PathId, source_key: PathId, response: Response
+    workspace_id: PathId,
+    collection_id: PathId,
+    source_key: PathId,
+    response: Response,
+    authorization: Authorization,
 ) -> DocumentResponse:
     """Read the complete active publication."""
+    check = partial(check_document, workspace_id, collection_id, source_key, authorization)
+    check()
+    snapshot = store().read(Scope(workspace_id, collection_id), source_key)
+    check()
     response.headers["Cache-Control"] = "no-store"
-    return document(store().read(Scope(workspace_id, collection_id), source_key))
+    return document(snapshot)
 
 
 @router.get(
@@ -149,8 +172,13 @@ def get_revision(
     collection_id: PathId,
     source_key: PathId,
     revision: Annotated[int, Path(ge=1, le=2**63 - 1)],
+    authorization: Authorization,
     response: Response,
 ) -> DocumentResponse:
     """Resolve a historical publication and its original page and span provenance."""
+    check = partial(check_document, workspace_id, collection_id, source_key, authorization)
+    check()
+    snapshot = store().read(Scope(workspace_id, collection_id), source_key, revision)
+    check()
     response.headers["Cache-Control"] = "no-store"
-    return document(store().read(Scope(workspace_id, collection_id), source_key, revision))
+    return document(snapshot)

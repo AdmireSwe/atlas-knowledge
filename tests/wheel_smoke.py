@@ -37,6 +37,9 @@ def main() -> None:
             with urlopen(f"http://127.0.0.1:{port}/api/v1/health", timeout=10) as response:
                 assert response.status == 200 and json.load(response) == {"status": "ok"}
             print("Installed wheel served the versioned health endpoint.")
+            with urlopen(f"http://127.0.0.1:{port}/api/v1/benchmarks/field-manual-v1/summary") as r:
+                assert r.status == 200 and json.load(r)["dataset"] == "field-manual"
+            print("Installed wheel served the public benchmark without workspace credentials.")
         finally:
             server.terminate()
             server.wait(timeout=10)

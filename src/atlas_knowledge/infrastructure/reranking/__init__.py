@@ -97,6 +97,15 @@ class LocalCrossEncoder:
             raise InvalidModelOutput("The cross-encoder returned invalid logits.") from error
 
 
+def configured_aliases() -> list[str]:
+    filename = os.getenv("ATLAS_RERANKER_MODEL_FILE")
+    return (
+        ["tinybert"]
+        if filename and Path(filename).is_absolute() and Path(filename).is_file()
+        else []
+    )
+
+
 def get_reranker(alias: str) -> CrossEncoder:
     filename = os.getenv("ATLAS_RERANKER_MODEL_FILE")
     if alias != "tinybert" or not filename or not Path(filename).is_absolute():

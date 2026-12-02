@@ -1,0 +1,11 @@
+# ADR 0009 · Workspace management and discovery
+
+**Status** Accepted for M5.
+
+**Context.** The web client needs to discover granted workspaces, select models, inspect immutable sources and save workspace defaults. Operators already provision bearer credentials, collection and source grants, and model endpoints. M6 develops production roles and deployment concurrently. [M6 integration branch](https://github.com/AdmireSwe/atlas-knowledge/pull/6)
+
+**Decision.** Reuse the shared reader, writer and administrator role contract and the existing server-side grant resolver. Legacy development credentials retain writer permissions. Only the operator can grant new scopes. Within a granted scope, an administrator can save names and revision-checked defaults. Requests for model selection use registered aliases. The application stores no provider credentials or connection strings in workspace settings. Visibility filtering precedes catalog pagination, including the complete source pool for every evaluation. A keyed scope revision lets the client invalidate previously fetched private data after a policy change without publishing a source list.
+
+**Integration.** M6 supplies credential expiry, provider grants, request telemetry, TLS termination and restricted database roles. The combined deployment must retain M6's role and model checks on index builds, filter the model catalog by the selected collection's provider grants and invalidate the session scope revision when those grants change. Keep the M5 discovery and management routes behind the same middleware as the inference routes.
+
+Migration 5 introduces three tables that the restricted `atlas_api` role must be able to write after both installation and database restoration. Grant `INSERT` on `atlas_workspace_label`, `atlas_collection_label` and `atlas_workspace_defaults`. Grant `UPDATE (name)` on the two label tables and `UPDATE (revision, settings)` on the defaults table. The M6 table read grants cover the catalogs. An integration probe with the restricted role verified label and settings writes with these grants. Re-run the M5 journeys and the M6 security and restore checks on the combined revision. [Acceptance criteria](../../specs/acceptance-criteria.md)

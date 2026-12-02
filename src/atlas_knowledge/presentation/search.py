@@ -30,7 +30,7 @@ from atlas_knowledge.presentation.access import (
     Identifier,
     PathId,
     authorize_collections,
-    authorize_document,
+    check_document,
 )
 from atlas_knowledge.search import search
 
@@ -392,7 +392,7 @@ def index_embeddings(
     """Index the requested active document revision in one configured embedding space."""
 
     def check_access() -> None:
-        authorize_document(workspace_id, collection_id, source_key, authorization)
+        check_document(workspace_id, collection_id, source_key, authorization, write=True)
 
     check_access()
     dsn = database_url()
@@ -411,6 +411,7 @@ def index_embeddings(
         )
     finally:
         build_slots.release()
+    check_access()
     response.headers["Cache-Control"] = "no-store"
     return BuildResponse(
         workspace_id=workspace_id,

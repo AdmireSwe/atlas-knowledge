@@ -29,8 +29,11 @@ from atlas_knowledge.application.indexing import (
 from atlas_knowledge.application.retrieval import EmbeddingUnavailable, IncompleteIndex
 from atlas_knowledge.domain.chunking import ChunkLimitExceeded
 from atlas_knowledge.presentation.answers import router as answer_router
+from atlas_knowledge.presentation.benchmark import router as benchmark_router
+from atlas_knowledge.presentation.catalog import router as catalog_router
 from atlas_knowledge.presentation.documents import router as document_router
 from atlas_knowledge.presentation.evaluations import router as evaluation_router
+from atlas_knowledge.presentation.management import router as management_router
 from atlas_knowledge.presentation.search import SpaceResponse
 from atlas_knowledge.presentation.search import router as search_router
 
@@ -99,3 +102,6 @@ app.include_router(document_router)
 app.include_router(search_router)
 app.include_router(answer_router)
 app.include_router(evaluation_router)
+app.include_router(benchmark_router)
+app.include_router(catalog_router)
+app.include_router(management_router)

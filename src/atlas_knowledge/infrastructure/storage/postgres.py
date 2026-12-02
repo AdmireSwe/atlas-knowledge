@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import cast
 from uuid import UUID
 
@@ -131,8 +131,9 @@ def _representation(
 
 
 class PostgresIndexStore:
-    def __init__(self, dsn: str) -> None:
+    def __init__(self, dsn: str, *, before_commit: Callable[[], object] | None = None) -> None:
         self._dsn = dsn
+        self._before_commit = before_commit
 
     def read(self, scope: Scope, source_key: str, revision: int | None = None) -> IndexSnapshot:
         try:
@@ -205,6 +206,9 @@ class PostgresIndexStore:
                     "UPDATE atlas_document SET active_revision = %s WHERE id = %s",
                     (revision, document_id),
                 )
-                return read_publication(conn, scope, source_key, revision)
+                snapshot = read_publication(conn, scope, source_key, revision)
+                if self._before_commit is not None:
+                    self._before_commit()
+                return snapshot
         except psycopg.Error as error:
             raise StorageUnavailable("The index could not be published.") from error

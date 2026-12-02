@@ -78,3 +78,10 @@ The operator CLI creates an immutable PostgreSQL run. A subsequent review create
 - [Retrieval indexes and model identity](../docs/adr/0005-retrieval-indexes.md)
 - [Bounded inference and citation resolution](../docs/adr/0006-grounded-inference.md)
 - [Frozen evaluations and access to run evidence](../docs/adr/0007-evaluation.md)
+
+
+## M5 workspace contracts
+
+The browser uses the versioned HTTP APIs. `GET /api/v1/session` returns the principal, role and visible workspace/collection IDs and names. Each workspace carries write/administration capabilities and an opaque credential-specific scope revision. The client discards private results on a workspace or grant change. A credential remains in tab memory. Only the theme preference persists across reloads.
+
+Document and revision catalogs are paginated under the existing collection document route. The workspace evaluation catalog applies the full M4 run grant before limiting the page. Content and citation spans are fetched from the existing immutable revision endpoint. Ingestion and semantic indexing are separate operations whose completion is confirmed by their API responses. Display-name writes require administration and an existing grant. Workspace defaults use an expected revision and refer only to operator-configured aliases. The existing document, research and evaluation APIs enforce authorization for every request. The public benchmark endpoint serves a release asset checked byte-for-byte against the committed Field Manual summary. [Management decision](../docs/adr/0009-workspace-console.md)
