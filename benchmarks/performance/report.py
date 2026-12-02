@@ -2,13 +2,16 @@
 
 import argparse
 import gzip
+import hashlib
 import json
 import math
+import re
 from collections import Counter
 from pathlib import Path
 from statistics import median
 
 HERE = Path(__file__).resolve().parent
+FROZEN_MANIFEST = "02d712d4a62458abf35ac0d8ba63d498e5fe01278e2f39641877ac89b245efe8"
 
 
 def quantile(values: list[float], p: float) -> float:
@@ -38,6 +41,24 @@ def summarize(raw: dict, cfg: dict) -> dict:
         raise ValueError("Missing or unexpected workload cells")
     if raw["corpus_sha256"] != cfg["corpus_sha256"]:
         raise ValueError("Wrong corpus")
+    if raw["manifest_sha256"] != FROZEN_MANIFEST:
+        raise ValueError("Performance protocol differs from the pre-measurement freeze")
+    info = raw["environment"]
+    checks["provenance"] = (
+        info["code_dirty"] is False
+        and bool(re.fullmatch(r"[a-f0-9]{40}", info["code_revision"]))
+        and bool(re.fullmatch(r"[a-f0-9]{64}", info["wheel_sha256"]))
+        and info["architecture"] == "x86_64"
+        and info["db_image"] == cfg["database"]
+        and all(
+            info["models"][key] == cfg[model]["sha256"]
+            for key, model in (
+                ("spacy_sha256", "embedding"),
+                ("tinybert_sha256", "reranker"),
+                ("qwen_weights_sha256", "generator"),
+            )
+        )
+    )
     for cell, (rounds, count) in expected.items():
         batches = raw["batches"][cell]
         checks[cell + "_schedule"] = len(batches) == rounds and all(
@@ -87,6 +108,14 @@ def summarize(raw: dict, cfg: dict) -> dict:
             },
         }
         rate = cells[cell]["success_rps"]
+        service_stages = sorted({s for r in rows for s in r.get("service_stage_ms", {})})
+        if service_stages:
+            cells[cell]["service_stage_ms"] = {
+                s: distribution(
+                    [r["service_stage_ms"][s] for r in rows if s in r.get("service_stage_ms", {})]
+                )
+                for s in service_stages
+            }
         stage, _, clients = cell.partition("-c")
         if stage in ("lexical", "semantic", "hybrid"):
             for percentile in ("p95", "p99"):
@@ -185,10 +214,16 @@ def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("raw", type=Path)
     cli.add_argument("--check-summary", type=Path)
+    cli.add_argument("--revision", help="Require a specific measured Git commit.")
     args = cli.parse_args()
     with gzip.open(args.raw, "rt") as source:
         raw = json.load(source)
-    result = summarize(raw, json.loads((HERE / "workload.json").read_bytes()))
+    manifest = (HERE / "workload.json").read_bytes()
+    if hashlib.sha256(manifest).hexdigest() != FROZEN_MANIFEST:
+        raise SystemExit("Local performance protocol differs from its frozen digest.")
+    result = summarize(raw, json.loads(manifest))
+    if args.revision and result["revision"] != args.revision:
+        raise SystemExit("Raw observations are from a different Git commit.")
     if args.check_summary and result != json.loads(args.check_summary.read_bytes()):
         raise SystemExit("Published summary differs from raw evidence.")
     if not result["passed"]:

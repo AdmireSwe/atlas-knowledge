@@ -1,0 +1,78 @@
+name: Release candidate
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Installed release artifacts and cross-client interoperability
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24'
+      - run: python -m pip install uv==0.13.9
+      - name: Build committed source, distributions, frontend, images and inventories
+        run: ./scripts/build-release.sh "$RUNNER_TEMP/candidate"
+      - name: Install both distributions in independent environments and load images
+        run: ./scripts/check-release.sh "$RUNNER_TEMP/candidate"
+      - name: Scan the delivered runtime images and locked dependencies
+        env:
+          ATLAS_SECURITY_REPORT_DIR: ${{ runner.temp }}/atlas-release-audit
+        run: |
+          ./scripts/check-security.sh atlas-knowledge-api:0.1.0 atlas-knowledge-web:0.1.0 atlas-knowledge-db:0.1.0
+      - name: Install the interoperability browser and pinned example reranker
+        run: |
+          npm ci --prefix frontend
+          (cd frontend && npx --no-install playwright install --with-deps chromium)
+          model="$RUNNER_TEMP/ms-marco-TinyBERT-L-2-v2.zip"
+          curl -fsSL --retry 2 --max-time 180 \
+            https://huggingface.co/prithivida/flashrank/resolve/4ff30d6163a07ff49500df0cb461bcace1394493/ms-marco-TinyBERT-L-2-v2.zip \
+            -o "$model"
+          echo "752eddf1c5ece3c5e6115e9ab52eb3b16436bbf9b3a091cbb62b5b8eadc47105  $model" | sha256sum -c -
+      - name: Exercise installed release through SDK, CLI and browser
+        env:
+          ATLAS_RELEASE_RERANKER_ARCHIVE: ${{ runner.temp }}/ms-marco-TinyBERT-L-2-v2.zip
+        run: ./scripts/check-release-interop.sh "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/interop"
+      - name: Archive release identities and evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: atlas-identities-and-interop-${{ env.CANDIDATE_SHA }}
+          path: |
+            ${{ runner.temp }}/candidate/RELEASE.json
+            ${{ runner.temp }}/candidate/SHA256SUMS
+            ${{ runner.temp }}/candidate/*.cdx.json
+            ${{ runner.temp }}/interop/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Archive the candidate for independent installation
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: atlas-knowledge-0.1.0-linux-amd64-${{ env.CANDIDATE_SHA }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Archive the image advisory inventory
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: atlas-release-advisories-${{ env.CANDIDATE_SHA }}
+          path: ${{ runner.temp }}/atlas-release-audit/
+          if-no-files-found: warn
+          retention-days: 30

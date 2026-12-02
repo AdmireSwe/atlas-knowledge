@@ -12,8 +12,11 @@ scratch=$(mktemp -d)
 project=atlas-perf-$(python -c 'from uuid import uuid4; print(uuid4().hex)')
 compose=(docker compose --env-file /dev/null -p "$project" -f deployment/compose.yaml)
 cleanup() {
-  "${compose[@]}" down -v
+  if [[ -f $scratch/secrets/db_password ]]; then
+    ATLAS_DB_PASSWORD=$(< "$scratch/secrets/db_password") "${compose[@]}" down -v
+  fi
   docker image rm "$project-migrator" >/dev/null 2>&1 || true
+  chmod -f 0700 "$scratch/secrets" || true
   rm -rf "$scratch"
 }
 trap cleanup EXIT
@@ -39,14 +42,6 @@ ATLAS_PERF_ADMIN_DSN="postgresql://atlas:${ATLAS_DB_PASSWORD}@${address}/atlas"
 ATLAS_DATABASE_URL="postgresql://atlas_api:$(< "$scratch/secrets/api_db_password")@${address}/atlas"
 export ATLAS_DATABASE_URL ATLAS_PERF_ADMIN_DSN
 unset ATLAS_DB_PASSWORD
-# Compose interpolates the DB password on all invocations, including cleanup.
-# Restore this variable only for the job-owned project's tear down.
-cleanup() {
-  ATLAS_DB_PASSWORD=$(< "$scratch/secrets/db_password") "${compose[@]}" down -v
-  docker image rm "$project-migrator" >/dev/null 2>&1 || true
-  chmod 0700 "$scratch/secrets"
-  rm -rf "$scratch"
-}
 uv build --wheel --out-dir "$scratch/wheels"
 uv export --locked --no-dev --no-emit-project --extra local-embeddings --extra reranking \
   --output-file "$scratch/runtime.txt" > /dev/null

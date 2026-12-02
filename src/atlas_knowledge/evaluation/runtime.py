@@ -37,7 +37,11 @@ def environment(repo: Path) -> dict[str, object]:
         ],
         text=True,
     )
-    lock = (repo / "uv.lock").read_bytes()
+    return environment_from_source(commit, bool(changes.strip()), (repo / "uv.lock").read_bytes())
+
+
+def environment_from_source(commit: str, dirty: bool, lock: bytes) -> dict[str, object]:
+    """Identify the measured checkout or an independently verified release archive."""
     packages = {
         p["name"].lower().replace("_", "-") for p in tomllib.loads(lock.decode())["package"]
     }
@@ -54,7 +58,7 @@ def environment(repo: Path) -> dict[str, object]:
         )
     return {
         "code_revision": commit,
-        "code_dirty": bool(changes.strip()),
+        "code_dirty": dirty,
         "uv_lock_sha256": hashlib.sha256(lock).hexdigest(),
         "started_utc": datetime.now(UTC).isoformat(),
         "python": platform.python_version(),
@@ -90,7 +94,7 @@ class _NoRedirect(HTTPRedirectHandler):
 class LocalAPI:
     """The operator process and the ATLAS API share an access file and a local database."""
 
-    def __init__(self, base: str) -> None:
+    def __init__(self, base: str, *, timeout: float = 155) -> None:
         u = urlsplit(base)
         if (
             u.scheme != "http"
@@ -102,6 +106,7 @@ class LocalAPI:
             or u.fragment
         ):
             raise ValueError("Select a loopback ATLAS API origin.")
+        self.timeout = timeout
         self.base = base.rstrip("/")
         self.opener = build_opener(ProxyHandler({}), _NoRedirect)
 
@@ -130,7 +135,7 @@ class LocalAPI:
             url += "?" + urlencode(params)
         request = Request(self.base + url, data=content, headers=fields, method=method)
         try:
-            response = self.opener.open(request, timeout=155)
+            response = self.opener.open(request, timeout=self.timeout)
         except HTTPError as exc:
             response = exc
         with response:

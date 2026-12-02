@@ -281,6 +281,30 @@ def database(conn) -> Json:
     }
 
 
+def attach_stage_timings(raw: Json, log: Path) -> None:
+    """Join allowlisted API time counters by its server-issued execution ID."""
+    completed = {}
+    with log.open() as stream:
+        for line in stream:
+            if line.startswith("{"):
+                event = json.loads(line)
+                if event.get("event") == "request":
+                    completed[event["execution_id"]] = event
+    for batches in raw["batches"].values():
+        for b in batches:
+            for row in b["requests"]:
+                if row["execution_id"] is None:
+                    continue
+                trace = completed[row["execution_id"]]
+                if trace["status"] != row["status"]:
+                    raise ValueError("HTTP status differs from service telemetry.")
+                row["service_stage_ms"] = {
+                    key: value
+                    for key, value in trace["stage_latency_ms"].items()
+                    if value is not None
+                }
+
+
 def run(output: Path, folder: Path, wheel: Path, pg_pid: int) -> None:
     env = os.environ.copy()
     admin_dsn = env.pop("ATLAS_PERF_ADMIN_DSN")
@@ -421,6 +445,7 @@ def run(output: Path, folder: Path, wheel: Path, pg_pid: int) -> None:
             for name in ("admitted", "limited"):
                 raw["probes"][name], _ = limited.request("/api/v1/session")
         slow.shutdown()
+    attach_stage_timings(raw, folder / "load.log")
     encoded = json.dumps(raw, allow_nan=False, separators=(",", ":"), sort_keys=True).encode()
     (output / "raw.json.gz").write_bytes(gzip.compress(encoded, mtime=0))
     summary = summarize(raw, CFG)
