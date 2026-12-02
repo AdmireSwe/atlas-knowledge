@@ -1,11 +1,16 @@
 """Operator-configured, checksum-pinned local cross-encoder."""
 
+import hashlib
 import json
 import math
 import os
+import platform
 import signal
+import stat
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -30,13 +35,37 @@ PAIR_TOKENS = 256
 MAX_ARCHIVE_BYTES = 4 * 1024 * 1024
 MAX_REPLY_BYTES = 4096
 WALL_SECONDS = 20
+QEMU_SHA256 = "8f2e8d5017b23a877fdf52e4021e6348bb5ad92306dd0d0615159ab6276da442"
+QEMU_BYTES = 10_787_600
+QEMU_CPU = "Haswell-v1"
 _SLOTS = BoundedSemaphore(2)
+
+
+@contextmanager
+def _worker_prefix(emulator: Path | None) -> Iterator[tuple[list[str], tuple[int, ...]]]:
+    if emulator is None:
+        yield [], ()
+        return
+    # Keep the verified regular file open through exec: replacing the pathname cannot
+    # substitute another program between verification and worker startup.
+    fd = os.open(emulator, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as binary:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_size != QEMU_BYTES
+            or hashlib.sha256(binary.read(QEMU_BYTES + 1)).hexdigest() != QEMU_SHA256
+        ):
+            raise ProviderUnavailable("The benchmark CPU emulator differs from its pin.")
+        yield [f"/proc/self/fd/{fd}", "-cpu", QEMU_CPU], (fd,)
 
 
 @dataclass(frozen=True)
 class LocalCrossEncoder:
     identity: ModelIdentity
     archive: Path
+    x64_quant_precision: bool = False
+    emulator: Path | None = None
     max_pair_tokens: ClassVar[int] = PAIR_TOKENS
 
     def score(self, query: str, passages: tuple[str, ...]) -> tuple[float, ...]:
@@ -50,9 +79,18 @@ class LocalCrossEncoder:
         if not _SLOTS.acquire(blocking=False):
             raise ProviderUnavailable("The local reranking workers are busy.")
         try:
-            with TemporaryFile() as output:
+            with TemporaryFile() as output, _worker_prefix(self.emulator) as (prefix, fds):
                 result = subprocess.run(
-                    [sys.executable, "-I", "-m", __name__ + ".worker", str(self.archive)],
+                    [
+                        *prefix,
+                        sys.executable,
+                        "-I",
+                        "-m",
+                        __name__ + ".worker",
+                        str(self.archive),
+                        "1" if self.x64_quant_precision else "0",
+                    ],
+                    pass_fds=fds,
                     input=json.dumps([query, passages], ensure_ascii=False).encode(),
                     stdout=output,
                     stderr=subprocess.DEVNULL,
@@ -117,9 +155,23 @@ def get_reranker(alias: str) -> CrossEncoder:
         tokenizer = version("tokenizers")
     except PackageNotFoundError as error:
         raise ProviderUnavailable("Install the reranking extra to run the local model.") from error
+    precision = os.getenv("ATLAS_RERANKER_X64_QUANT_PRECISION", "0")
+    if precision not in {"0", "1"} or (precision == "1" and platform.machine() != "x86_64"):
+        raise ProviderUnavailable("Invalid x64 reranker precision configuration.")
+    pipeline = "joint-wordpiece-256-v1"
+    if precision == "1":
+        pipeline += "/x64-u8u8"
+    emulator_path = os.getenv("ATLAS_BENCHMARK_TINYBERT_QEMU")
+    emulator = Path(emulator_path) if emulator_path is not None else None
+    if emulator is not None:
+        if precision != "1" or not emulator.is_absolute():
+            raise ProviderUnavailable("Invalid benchmark CPU emulator configuration.")
+        pipeline += f"/qemu-7.2.22-{QEMU_CPU}"
     identity = ModelIdentity(
-        f"joint-wordpiece-256-v1/onnxruntime-cpu@{runtime}/tokenizers@{tokenizer}",
+        f"{pipeline}/onnxruntime-cpu@{runtime}/tokenizers@{tokenizer}",
         MODEL,
         ARCHIVE_SHA256,
     )
-    return LocalCrossEncoder(identity, Path(filename))
+    return LocalCrossEncoder(
+        identity, Path(filename), x64_quant_precision=precision == "1", emulator=emulator
+    )
