@@ -1,0 +1,1 @@
+"""PostgreSQL candidate retrieval adapters."""

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "dataset_id": "workshop-retrieval",
+  "revision": 1,
+  "split": "development",
+  "license": "Apache-2.0",
+  "provenance": "Bicycle, sewing and gardening passages, queries and exhaustive judgments originally authored for ATLAS Knowledge M2 acceptance.",
+  "sha256": {
+    "queries.json": "7f86438060e51096cd8c5864224d793e3380c5ceea41bc69554b0584d06b8546",
+    "corpus.json": "a5989853826cbe4112cac80ed4dccdfaaee4093c89c0ee68915b7606a0f9c1d1"
+  }
+}

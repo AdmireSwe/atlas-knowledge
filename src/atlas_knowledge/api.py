@@ -18,8 +18,10 @@ from atlas_knowledge.application.indexing import (
     StorageUnavailable,
     UnsupportedMediaType,
 )
+from atlas_knowledge.application.retrieval import EmbeddingUnavailable, IncompleteIndex
 from atlas_knowledge.domain.chunking import ChunkLimitExceeded
-from atlas_knowledge.presentation.documents import router
+from atlas_knowledge.presentation.documents import router as document_router
+from atlas_knowledge.presentation.search import router as search_router
 
 app = FastAPI(title="ATLAS Knowledge", version=version("atlas-knowledge"))
 
@@ -46,6 +48,8 @@ def document_error(status: int, code: str) -> Callable[[Request, Exception], JSO
 
 
 for error_type, status, code in (
+    (IncompleteIndex, 409, "incomplete_index"),
+    (EmbeddingUnavailable, 503, "embedding_unavailable"),
     (DocumentNotFound, 404, "document_not_found"),
     (RevisionConflict, 409, "revision_conflict"),
     (DocumentLimitExceeded, 413, "document_limit_exceeded"),
@@ -58,4 +62,5 @@ for error_type, status, code in (
 ):
     app.add_exception_handler(error_type, document_error(status, code))
 
-app.include_router(router)
+app.include_router(document_router)
+app.include_router(search_router)

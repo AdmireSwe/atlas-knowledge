@@ -1,0 +1,2 @@
+# The fixture manifest pins exact JSON bytes on every checkout.
+workshop-v1/*.json text eol=lf

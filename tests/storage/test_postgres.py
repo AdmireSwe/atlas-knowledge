@@ -255,7 +255,8 @@ def test_two_connections_can_initialize_a_fresh_schema(dsn: str) -> None:
     namespace = "storage_" + uuid4().hex
     schema = sql.Identifier(namespace)
     isolated = make_conninfo(
-        dsn, options=f"-c search_path={namespace} -c default_transaction_isolation=serializable"
+        dsn,
+        options=f"-c search_path={namespace},public -c default_transaction_isolation=serializable",
     )
     barrier = Barrier(2)
 
@@ -271,7 +272,9 @@ def test_two_connections_can_initialize_a_fresh_schema(dsn: str) -> None:
             for installer in installers:
                 installer.result(timeout=10)
         with psycopg.connect(isolated) as conn:
-            assert conn.execute("SELECT version FROM atlas_schema_migration").fetchall() == [(1,)]
+            assert conn.execute(
+                "SELECT version FROM atlas_schema_migration ORDER BY version"
+            ).fetchall() == [(1,), (2,), (3,)]
     finally:
         with psycopg.connect(dsn) as conn:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))

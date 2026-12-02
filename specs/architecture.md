@@ -1,6 +1,6 @@
 # Architecture
 
-The M0 runtime has three parts. The Python package serves a liveness endpoint at `GET /api/v1/health` with the response `{"status":"ok"}`. It can answer before a database or model is configured. The React development shell requests that endpoint to display availability. A separate local Compose service provides PostgreSQL and pgvector for development and integration checks. M1 adds the document endpoints and transactional store described below. Search and generation remain planned.
+The M0 runtime has three parts. The Python package serves a liveness endpoint at `GET /api/v1/health` with the response `{"status":"ok"}`. It can answer before a database or model is configured. The React development shell requests that endpoint to display availability. A separate local Compose service provides PostgreSQL and pgvector for development and integration checks. M1 adds the document endpoints and transactional store described below. M2 adds lexical and semantic indexes, scoped search and rank fusion. Generation is scheduled for M3.
 
 ## Boundaries and dependencies
 
@@ -47,6 +47,14 @@ The lexical adapter uses PostgreSQL full-text ranking. The vector adapter embeds
 
 Embedding, reranking and generation are separate application ports. An embedding response carries the model/revision identity, ordered numeric vectors and optional usage. A cross-encoder scores query–passage pairs drawn from the bounded candidate set. A generator takes the question and explicitly delimited, untrusted evidence with server-assigned reference IDs. It returns an answer and cited IDs. Validate those IDs against the supplied passages and resolve document version, span and available page server-side. Handle missing evidence and provider failure as distinct outcomes. Source text cannot grant permissions, supply credentials or invoke tools. Validate timeouts, capability declarations and permitted provider endpoints at the adapter boundary.
 
+## M2 retrieval contracts
+
+A workspace search selects one or more collections. The access policy resolves each requested collection to the union of the principal's source grants inside that workspace. An unrestricted grant covers all sources in its collection. A denied collection fails the request. Both candidate lists apply that visibility and exact section-metadata filters inside PostgreSQL before ranking and limiting. Lexical retrieval covers every active M1 chunk, including publications that predate M2. A semantic or hybrid search requires complete embeddings for the eligible active chunks in the selected space. Missing coverage returns an explicit conflict.
+
+A document embedding build takes its expected active revision and an operator-defined profile alias. Embed the stored chunk text in bounded batches outside the database transaction. Check authorization at provider boundaries and lock and recheck the active publication before committing new vectors. A concurrent change of revision invalidates the build, including when a source changes back to previously seen bytes. New publications never search an obsolete representation. Previously completed embeddings may be reused for the same immutable representation and embedding space.
+
+An embedding space identifies the provider, model, revision and vector dimension. Validate the returned space, batch ordering, count and numeric values. Require finite, nonzero float32 vectors and normalize them for cosine scoring. Hybrid retrieval reads both candidate lists and their coverage in one repeatable-read transaction. The response exposes effective settings, separate input ranks and scores, final ranks, and authorized source/version/revision/representation/chunk locators. A locator resolves the page, section and Unicode span through the M1 historical read endpoint. [Retrieval index decision](../docs/adr/0005-retrieval-indexes.md)
+
 ## Measurement and evaluation
 
 An evaluation run calls the same authorized retrieval and generation use cases as an interactive request. Record corpus, judgments, index and model revisions, configuration, per-query rankings, citations and stage durations. Contrasting chunkers or embedding spaces requires distinct index representations of the same versioned corpus. Correlate token counts with the reporting provider and cost estimates with a versioned price table. Preserve missing measurements as unknown. Metric definitions, scoring units and dataset conventions are specified in the [evaluation protocol](../docs/evaluation/methodology.md).
@@ -56,3 +64,5 @@ An evaluation run calls the same authorized retrieval and generation use cases a
 - [Backend boundaries and stack](../docs/adr/0001-modular-monolith.md)
 - [PostgreSQL index and visibility](../docs/adr/0002-postgresql-index.md)
 - [Clients and development tooling](../docs/adr/0003-clients-and-tooling.md)
+- [Credentials and document processing](../docs/adr/0004-ingestion-boundaries.md)
+- [Retrieval indexes and model identity](../docs/adr/0005-retrieval-indexes.md)

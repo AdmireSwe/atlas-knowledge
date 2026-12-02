@@ -1,17 +1,40 @@
-"""Publish before a database restart and verify the same publication from a new process."""
+"""Verify publication, persisted fixture vectors and hybrid evidence in a new process."""
 
 import argparse
 import hashlib
 import json
 import os
 import secrets
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 
 from fastapi.testclient import TestClient
+
+from atlas_knowledge.domain.retrieval import EmbeddingBatch, EmbeddingSpace
+from atlas_knowledge.presentation.search import get_provider
 
 WORKSPACE = "90000000-0000-0000-0000-000000000001"
 COLLECTION = "90000000-0000-0000-0000-000000000002"
 DOCUMENT = f"/api/v1/workspaces/{WORKSPACE}/collections/{COLLECTION}/documents/restart-probe"
+SEARCH = f"/api/v1/workspaces/{WORKSPACE}/search"
+FIRST_PASSAGE = "An archival note about the observatory."
+
+
+class ProbeProvider:
+    """Two hand-labelled directions solely for the persistence test."""
+
+    space = EmbeddingSpace("test-only", "restart-probe", "1", 2)
+
+    def __init__(self, *, allow_build: bool) -> None:
+        self.allow_build = allow_build
+
+    def embed(
+        self, texts: Sequence[str], *, purpose: Literal["query", "document"]
+    ) -> EmbeddingBatch:
+        assert self.allow_build or purpose == "query", "Document embeddings must survive restart."
+        vectors = tuple((1.0, 0.0) if "observatory" in text else (0.0, 1.0) for text in texts)
+        return EmbeddingBatch(self.space, vectors)
 
 
 def main() -> None:
@@ -32,14 +55,25 @@ def main() -> None:
     os.environ["ATLAS_ACCESS_FILE"] = str(access_file)
     from atlas_knowledge.api import app
 
+    providers = {"restart-fixture": ProbeProvider(allow_build=args.phase == "write")}
+    app.dependency_overrides[get_provider] = lambda: providers.__getitem__
     with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as client:
         if args.phase == "write":
-            text = f"An archival note about the observatory. Receipt {secrets.token_hex(8)}."
+            text = f"{FIRST_PASSAGE} Receipt {secrets.token_hex(8)}."
             response = client.put(
-                DOCUMENT, content=text.encode(), headers={"Content-Type": "text/plain"}
+                DOCUMENT,
+                content=text.encode(),
+                headers={"Content-Type": "text/plain"},
+                params={"strategy": "fixed", "size": len(FIRST_PASSAGE), "overlap": 0},
             )
             response.raise_for_status()
             assert response.json()["revision"] == 1
+            build = client.post(
+                f"{DOCUMENT}/embeddings",
+                json={"expected_revision": 1, "embedding_profile": "restart-fixture"},
+            )
+            build.raise_for_status()
+            assert build.json()["chunk_count"] == 2 and not build.json()["reused"]
 
         current = client.get(DOCUMENT)
         current.raise_for_status()
@@ -47,6 +81,24 @@ def main() -> None:
         historical.raise_for_status()
         snapshot = current.json()
         assert historical.json() == snapshot
+        search = client.post(
+            SEARCH,
+            json={
+                "query": "observatory",
+                "collections": [COLLECTION],
+                "strategy": "hybrid",
+                "embedding_profile": "restart-fixture",
+                "limit": 2,
+            },
+        )
+        search.raise_for_status()
+        ranking = search.json()
+        assert [row["chunk_ordinal"] for row in ranking["inputs"]["lexical"]] == [0]
+        assert [row["chunk_ordinal"] for row in ranking["inputs"]["semantic"]] == [0, 1]
+        assert [row["chunk_ordinal"] for row in ranking["hits"]] == [0, 1]
+        assert all(hit["document_id"] == snapshot["document_id"] for hit in ranking["hits"])
+        assert [hit["text"] for hit in ranking["hits"]] == [c["text"] for c in snapshot["chunks"]]
+        evidence = {"publication": snapshot, "hybrid": ranking}
 
         if args.phase == "write":
             assert snapshot["revision"] == 1
@@ -57,13 +109,13 @@ def main() -> None:
             for chunk in snapshot["chunks"]:
                 section = snapshot["sections"][chunk["section_ordinal"]]["text"]
                 assert chunk["text"] and chunk["text"] == section[chunk["start"] : chunk["end"]]
-            state.write_text(json.dumps(snapshot), encoding="utf-8")
-            print("Saved the published revision, sections and chunk spans before recreation.")
+            state.write_text(json.dumps(evidence), encoding="utf-8")
+            print("Saved publication, chunk spans and hybrid ranking evidence before recreation.")
         else:
-            assert snapshot == json.loads(state.read_text(encoding="utf-8")), (
-                "The persisted publication changed across database recreation."
+            assert evidence == json.loads(state.read_text(encoding="utf-8")), (
+                "The persisted publication or hybrid ranking changed across database recreation."
             )
-            print("Recovered the identical active and historical publication after recreation.")
+            print("Recovered the identical publication and hybrid evidence from persisted vectors.")
 
 
 if __name__ == "__main__":

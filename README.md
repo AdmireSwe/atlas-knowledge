@@ -2,7 +2,7 @@
 
 ATLAS Knowledge is an open-source retrieval-augmented generation (RAG) platform in development. Its goal is to let teams index their own documents, retrieve evidence within a workspace’s access rules, and evaluate how retrieval decisions affect answers and citations.
 
-**Current status — M1 document indexing.** The API parses documents, publishes versioned sections and chunks to PostgreSQL, and serves the active or a historical publication within an authorized scope. The browser remains a development status page. Retrieval is scheduled for M2. [Milestones and dependencies](specs/roadmap.md)
+**Current status — M2 retrieval engine.** The versioned API ingests documents and searches their active chunks using PostgreSQL full-text ranking, pgvector cosine similarity or reciprocal rank fusion. Workspace, collection and source grants apply to every strategy. The browser remains a development status page. Reranking and answer generation are scheduled for M3. [Milestones](specs/roadmap.md)
 
 ## Run the API and web client
 
@@ -67,6 +67,46 @@ curl --fail-with-body -H "Authorization: Bearer $token" "$document/revisions/1"
 Uploads support text PDFs, DOCX body paragraphs, and UTF-8 Markdown, HTML, TXT and JSON objects or arrays. A scan without extractable text requires OCR before upload. PDF sections carry physical page numbers. DOCX sections have no page number because pagination depends on layout. Uploads are limited to 8 MiB each. [Parser budgets](src/atlas_knowledge/infrastructure/parsing/limits.py)
 
 The OpenAPI document describes the upload formats, chunking parameters and returned fields. The [indexing contract](specs/architecture.md#m1-indexing-contracts) defines version identity and offset semantics.
+
+## Search the indexed collection
+
+The migration indexes existing publications for lexical search. Using the local API and bearer credential above, search the active document and inspect its ranking evidence.
+
+```sh
+search_url=http://127.0.0.1:8173/api/v1/workspaces/demo/search
+curl --fail-with-body -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+  --data '{"collections":["manuals"],"query":"retrieval","strategy":"lexical","limit":5}' "$search_url"
+```
+
+For semantic or hybrid search, configure a profile in the operator-owned JSON file named by `ATLAS_EMBEDDING_PROFILES_FILE`. This example reads a secret from the server environment and expects an OpenAI-compatible endpoint whose response identifies the configured immutable deployment. Replace the URL, model, revision and dimensions with your provider’s values.
+
+```json
+{"profiles":{"manuals-v1":{
+  "kind":"openai-compatible","base_url":"https://embeddings.example.org/v1",
+  "api_key_env":"EMBEDDING_API_KEY","model":"manuals-encoder",
+  "revision":"manuals-encoder-2026-01","dimensions":768
+}}}
+```
+
+Ollama profiles use `"kind":"ollama"`, the server root as `base_url`, the installed model tag, its full manifest SHA-256 as `revision`, and the model's dimensions. Keep the tag bound to that digest while serving requests. Remote endpoints require HTTPS outside loopback. Restart the API if you change its environment. Build embeddings for each eligible active publication before searching that space. A revision conflict requests a fresh read of the active revision. An incomplete index yields HTTP 409.
+
+```sh
+curl --fail-with-body -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+  --data '{"embedding_profile":"manuals-v1","expected_revision":1}' "$document/embeddings"
+curl --fail-with-body -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+  --data '{"collections":["manuals"],"query":"knowledge search","strategy":"hybrid","embedding_profile":"manuals-v1","lexical_depth":30,"semantic_depth":30,"rrf_k":60,"limit":5}' \
+  "$search_url" > retrieval-result.json
+```
+
+The response contains the effective settings, authorized inputs to ranking, individual ranks and scores, and the final hits. Each hit carries the source, content version, publication revision, representation, chunk ordinal, page and Unicode span. Keep exported evidence under the same access policy as its source documents. Use `metadata` for exact section-metadata matches, for example `{"metadata":{"title":"Workshop ledger"}}`. [Index design and reproducibility](docs/adr/0005-retrieval-indexes.md)
+
+### Reproduce a pretrained local model run
+
+Download the official `en_core_web_md-3.8.0-py3-none-any.whl` release, then run the example from the checkout. It verifies the model digest, starts an isolated PostgreSQL database and Uvicorn, embeds the labelled workshop corpus, and prints lexical, semantic and hybrid results. The model wheel is MIT-licensed. The trained Explosion Vectors it uses are published under CC0. [Official model wheel](https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.8.0/en_core_web_md-3.8.0-py3-none-any.whl) · [Local example](examples/local_retrieval.py)
+
+```sh
+uv run --locked --extra local-embeddings python examples/local_retrieval.py /absolute/path/to/en_core_web_md-3.8.0-py3-none-any.whl
+```
 
 ## Project guide
 

@@ -1,4 +1,4 @@
-"""Resolve a bearer credential to a server-defined document grant."""
+"""Resolve bearer credentials to current workspace, collection and document grants."""
 
 import hashlib
 import os
@@ -9,6 +9,8 @@ from fastapi import Depends, HTTPException
 from fastapi import Path as PathParam
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from atlas_knowledge.domain.retrieval import AuthorizedScope, CollectionGrant
 
 ID_PATTERN = r"^[a-zA-Z0-9_~-][a-zA-Z0-9._~-]{0,199}$"
 Identifier = Annotated[str, Field(pattern=ID_PATTERN)]
@@ -38,12 +40,10 @@ class AccessFile(BaseModel):
 bearer = HTTPBearer(auto_error=False)
 
 
-def authorize_document(
-    workspace_id: PathId,
-    collection_id: PathId,
-    source_key: PathId,
-    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> str:
+Authorization = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
+
+
+def resolve_credential(authorization: HTTPAuthorizationCredentials | None) -> Credential:
     denied = HTTPException(
         401, "A valid bearer credential is required.", headers={"WWW-Authenticate": "Bearer"}
     )
@@ -63,8 +63,41 @@ def authorize_document(
     credential = credentials.get(digest)
     if credential is None:
         raise denied
+    return credential
+
+
+def collection_grant(
+    credential: Credential, workspace_id: str, collection_id: str
+) -> CollectionGrant | None:
+    sources: set[str] = set()
     for grant in credential.grants:
         if grant.workspace_id == workspace_id and grant.collection_id == collection_id:
-            if grant.sources is None or source_key in grant.sources:
-                return credential.principal
-    raise HTTPException(403, "The credential does not grant access to this document.")
+            if grant.sources is None:
+                return CollectionGrant(collection_id, None)
+            sources.update(grant.sources)
+    if sources:
+        return CollectionGrant(collection_id, tuple(sorted(sources)))
+    return None
+
+
+def authorize_collections(
+    workspace_id: str, collections: list[str], authorization: HTTPAuthorizationCredentials | None
+) -> AuthorizedScope:
+    credential = resolve_credential(authorization)
+    grants = []
+    for collection_id in collections:
+        grant = collection_grant(credential, workspace_id, collection_id)
+        if grant is None:
+            raise HTTPException(403, "The credential does not grant the requested collections.")
+        grants.append(grant)
+    return AuthorizedScope(workspace_id, tuple(grants))
+
+
+def authorize_document(
+    workspace_id: PathId, collection_id: PathId, source_key: PathId, authorization: Authorization
+) -> str:
+    credential = resolve_credential(authorization)
+    grant = collection_grant(credential, workspace_id, collection_id)
+    if grant is None or (grant.sources is not None and source_key not in grant.sources):
+        raise HTTPException(403, "The credential does not grant access to this document.")
+    return credential.principal

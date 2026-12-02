@@ -3,3 +3,5 @@ parsing/* -text
 parsing/*.pdf binary
 parsing/*.docx binary
 parsing/invalid-utf8.txt binary
+# Pin the bytes of the SHA-256-verified M2 corpus across checkouts.
+retrieval/workshop-v1/*.json text eol=lf

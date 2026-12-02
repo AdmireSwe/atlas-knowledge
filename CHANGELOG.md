@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added authenticated lexical, semantic and hybrid chunk search with per-stage evidence and versioned citations. PostgreSQL migrations backfill lexical terms for existing publications. Document embedding builds are revision-checked and keyed to the selected model space.
+- Added OpenAI-compatible and Ollama embedding adapters and an optional pretrained local vector model. The labelled local example runs through the public HTTP API and PostgreSQL.
+
 - Added authenticated six-format ingestion, deterministic chunking and transactional, revision-addressable document indexes in PostgreSQL.
 
 - Established the M0 development environment with a versioned API liveness check, a browser status page and a local PostgreSQL service with pgvector.
