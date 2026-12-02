@@ -28,8 +28,11 @@ jobs:
           persist-credentials: false
       - name: Build deployment images and scan their installed packages
         run: |
-          docker build -f deployment/api.Dockerfile -t atlas-knowledge-api:m6 .
-          docker build -f deployment/web.Dockerfile -t atlas-knowledge-web:m6 .
-          db=$(sed -n 's/^ *image: \(pgvector\/pgvector:[^ ]*\)$/\1/p' deployment/production.yaml)
-          docker pull "$db"
-          ./scripts/check-security.sh atlas-knowledge-api:m6 atlas-knowledge-web:m6 "$db"
+          export ATLAS_STATE_DIR="$RUNNER_TEMP/atlas-audit-state"
+          python3 deployment/init.py "$ATLAS_STATE_DIR"
+          compose=(docker compose -f deployment/production.yaml)
+          "${compose[@]}" build api web db
+          "${compose[@]}" pull --ignore-buildable db
+          mapfile -t images < <("${compose[@]}" config --images | sort -u)
+          test "${#images[@]}" -eq 3
+          ./scripts/check-security.sh "${images[@]}"
