@@ -10,6 +10,9 @@
 !frontend/package*.json
 !frontend/src/
 !frontend/src/**
+!frontend/public/
+!frontend/public/atlas.svg
+!frontend/public/third-party-notices.txt
 !frontend/index.html
 !frontend/tsconfig.json
 !frontend/vite.config.ts

@@ -7,7 +7,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
-from atlas_knowledge.infrastructure.storage.migrate import migrate
+from atlas_knowledge.infrastructure.storage.migrate import MIGRATIONS, migrate
 
 
 def install(dsn: str) -> None:
@@ -41,6 +41,19 @@ def install(dsn: str) -> None:
         conn.execute(
             "GRANT UPDATE (active_revision) ON atlas_document TO atlas_api, atlas_evaluator"
         )
+        # The M5 console migration can ship separately. Apply its narrow write grants only
+        # after migrate() has verified the entire installed history against this release.
+        if "0005_workspace.sql" in MIGRATIONS:
+            conn.execute(
+                "GRANT INSERT ON atlas_workspace_label, atlas_collection_label, "
+                "atlas_workspace_defaults TO atlas_api"
+            )
+            conn.execute(
+                "GRANT UPDATE (name) ON atlas_workspace_label, atlas_collection_label TO atlas_api"
+            )
+            conn.execute(
+                "GRANT UPDATE (revision, settings) ON atlas_workspace_defaults TO atlas_api"
+            )
         conn.execute("GRANT INSERT ON atlas_evaluation_run TO atlas_evaluator")
         conn.execute("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO atlas_api")
 
