@@ -593,3 +593,79 @@ def test_operational_stage_trace_prices_and_redaction(
             "fixture-secret-timeout-body",
         ]:
             assert private not in json.dumps(records)
+
+
+def test_wire_provider_timeout_is_correlated_and_body_is_redacted(
+    study: Study, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    received = threading.Event()
+    provider_token = secrets.token_urlsafe(32)
+
+    class Gateway(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if (
+                self.headers.get("Authorization") == "Bearer " + provider_token
+                and request["messages"]
+            ):
+                received.set()
+            self.send_error(504, "private upstream gateway diagnostic")
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    logger = logging.getLogger("atlas.operations")
+    monkeypatch.setattr(logger, "handlers", [caplog.handler])
+    with ThreadingHTTPServer(("127.0.0.1", 0), Gateway) as server:
+        profile = tmp_path / "gateway.json"
+        profile.write_text(
+            json.dumps(
+                {
+                    "profiles": {
+                        "gateway": {
+                            "kind": "openai-compatible",
+                            "model": "private-model-name",
+                            "revision": "1",
+                            "base_url": f"http://127.0.0.1:{server.server_port}",
+                            "api_key_env": "ATLAS_TEST_GATEWAY_KEY",
+                        }
+                    }
+                }
+            )
+        )
+        monkeypatch.setenv("ATLAS_GENERATION_PROFILES_FILE", str(profile))
+        monkeypatch.setenv("ATLAS_TEST_GATEWAY_KEY", provider_token)
+        monkeypatch.delitem(app.dependency_overrides, get_generator)
+        thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01))
+        thread.start()
+        try:
+            response = study.http.post(
+                f"/api/v1/workspaces/{study.workspace}/answers",
+                json={
+                    "query": "Lantern hours",
+                    "strategy": "lexical",
+                    "collections": ["notices"],
+                    "generation_profile": "gateway",
+                },
+                headers={"Authorization": f"Bearer {study.token}"},
+            )
+        finally:
+            server.shutdown()
+            thread.join()
+    assert received.is_set() and response.status_code == 504
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == logger.name]
+    (generation,) = [e for e in events if e.get("stage") == "generation"]
+    assert generation["outcome"] == "provider_timeout" and generation["estimated_cost"] is None
+    assert generation["tokens"]["input_tokens"] is None
+    assert all(e["execution_id"] == response.headers["X-Execution-ID"] for e in events)
+    for private in [
+        provider_token,
+        study.token,
+        "private upstream gateway diagnostic",
+        "private-model-name",
+        "Lantern hours",
+        *TEXT.values(),
+    ]:
+        assert private not in str(events)
