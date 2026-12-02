@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import platform
 import signal
 import subprocess
 import sys
@@ -37,6 +38,7 @@ _SLOTS = BoundedSemaphore(2)
 class LocalCrossEncoder:
     identity: ModelIdentity
     archive: Path
+    x64_quant_precision: bool = False
     max_pair_tokens: ClassVar[int] = PAIR_TOKENS
 
     def score(self, query: str, passages: tuple[str, ...]) -> tuple[float, ...]:
@@ -52,7 +54,14 @@ class LocalCrossEncoder:
         try:
             with TemporaryFile() as output:
                 result = subprocess.run(
-                    [sys.executable, "-I", "-m", __name__ + ".worker", str(self.archive)],
+                    [
+                        sys.executable,
+                        "-I",
+                        "-m",
+                        __name__ + ".worker",
+                        str(self.archive),
+                        "1" if self.x64_quant_precision else "0",
+                    ],
                     input=json.dumps([query, passages], ensure_ascii=False).encode(),
                     stdout=output,
                     stderr=subprocess.DEVNULL,
@@ -108,9 +117,15 @@ def get_reranker(alias: str) -> CrossEncoder:
         tokenizer = version("tokenizers")
     except PackageNotFoundError as error:
         raise ProviderUnavailable("Install the reranking extra to run the local model.") from error
+    precision = os.getenv("ATLAS_RERANKER_X64_QUANT_PRECISION", "0")
+    if precision not in {"0", "1"} or (precision == "1" and platform.machine() != "x86_64"):
+        raise ProviderUnavailable("Invalid x64 reranker precision configuration.")
+    pipeline = "joint-wordpiece-256-v1"
+    if precision == "1":
+        pipeline += "/x64-u8u8"
     identity = ModelIdentity(
-        f"joint-wordpiece-256-v1/onnxruntime-cpu@{runtime}/tokenizers@{tokenizer}",
+        f"{pipeline}/onnxruntime-cpu@{runtime}/tokenizers@{tokenizer}",
         MODEL,
         ARCHIVE_SHA256,
     )
-    return LocalCrossEncoder(identity, Path(filename))
+    return LocalCrossEncoder(identity, Path(filename), x64_quant_precision=precision == "1")
