@@ -1,0 +1,5 @@
+# The parser fixture manifest hashes exact source bytes across operating systems.
+parsing/* -text
+parsing/*.pdf binary
+parsing/*.docx binary
+parsing/invalid-utf8.txt binary

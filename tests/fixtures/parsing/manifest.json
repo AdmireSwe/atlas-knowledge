@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "license": "Apache-2.0",
+  "valid": [
+    {
+      "file": "shelves.pdf",
+      "media_type": "application/pdf",
+      "sha256": "4194b2bf1582a1ca780052874a94fb7dd9e7f939b2e97201dd324ca5e59b7eb1",
+      "sections": [
+        {
+          "ordinal": 0,
+          "text": "The east shelf holds the brass clock.",
+          "page": 1,
+          "metadata": {
+            "title": "Shelf register",
+            "author": "ATLAS Fixture Authors"
+          }
+        },
+        {
+          "ordinal": 1,
+          "text": "The west shelf holds the cedar clock.",
+          "page": 2,
+          "metadata": {
+            "title": "Shelf register",
+            "author": "ATLAS Fixture Authors"
+          }
+        }
+      ]
+    },
+    {
+      "file": "ledger.docx",
+      "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "sha256": "5614266c43ea759ca760fa462d876fb2da98519f67d7e63c4e554df648039f37",
+      "sections": [
+        {
+          "ordinal": 0,
+          "text": "Inspect the dial for loose paint.",
+          "page": null,
+          "metadata": {
+            "title": "Workshop ledger",
+            "author": "ATLAS Fixture Authors"
+          }
+        },
+        {
+          "ordinal": 1,
+          "text": "Record the winding date in the ledger.",
+          "page": null,
+          "metadata": {
+            "title": "Workshop ledger",
+            "author": "ATLAS Fixture Authors"
+          }
+        }
+      ]
+    },
+    {
+      "file": "storage.md",
+      "media_type": "text/markdown",
+      "sha256": "5671540ad8f8eeace7a766b00ffd52169cdd0da265201184ca4e953e4da47e87",
+      "sections": [
+        {
+          "ordinal": 0,
+          "text": "Store the cedar clock upright.",
+          "page": null,
+          "metadata": {}
+        }
+      ]
+    },
+    {
+      "file": "dial.html",
+      "media_type": "text/html",
+      "sha256": "9365c8201a17b85dc8444696c17a0229a23434de5e3b5f7878c196a2cd492fdf",
+      "sections": [
+        {
+          "ordinal": 0,
+          "text": "Use a soft brush on the dial.",
+          "page": null,
+          "metadata": {
+            "title": "Dial notes"
+          }
+        },
+        {
+          "ordinal": 1,
+          "text": "Keep the brass bezel dry.",
+          "page": null,
+          "metadata": {
+            "title": "Dial notes"
+          }
+        }
+      ]
+    },
+    {
+      "file": "bell.txt",
+      "media_type": "text/plain",
+      "sha256": "0e869fce1c3e0064d38c489ad6bffaae5528c67f05c01c863a9033c0df3d315a",
+      "sections": [
+        {
+          "ordinal": 0,
+          "text": "At 09:00 the café bell rang 🔔.",
+          "page": null,
+          "metadata": {}
+        }
+      ]
+    },
+    {
+      "file": "parts.json",
+      "media_type": "application/json",
+      "sha256": "b2b2f054606ecd99a66df58bb252caf65ebbf5402003ec1d7f4fa1a6b88a991c",
+      "sections": [
+        {
+          "ordinal": 0,
+          "text": "small",
+          "page": null,
+          "metadata": {
+            "json_pointer": "/parts/0/dial~1size~0mm"
+          }
+        },
+        {
+          "ordinal": 1,
+          "text": "North shelf",
+          "page": null,
+          "metadata": {
+            "json_pointer": "/parts/1/label"
+          }
+        }
+      ]
+    },
+    {
+      "file": "trays.json",
+      "media_type": "application/json",
+      "sha256": "12385ffccbae54d8b314b47abbbc191c26706149eb6d4de4bf864f246eb3cbaf",
+      "sections": [
+        {
+          "ordinal": 0,
+          "text": "Cotton tray",
+          "page": null,
+          "metadata": {
+            "json_pointer": "/0/label"
+          }
+        },
+        {
+          "ordinal": 1,
+          "text": "Pine tray",
+          "page": null,
+          "metadata": {
+            "json_pointer": "/1/label"
+          }
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "file": "incomplete.json",
+      "media_type": "application/json",
+      "sha256": "1c79a93a4062dace5c97584e4c81a1405a46e18b875d9fde7f3d89a2c16aeb57",
+      "error": "malformed"
+    },
+    {
+      "file": "broken.pdf",
+      "media_type": "application/pdf",
+      "sha256": "e5c62df5dab5c87b6a015ef3d43597074d1eec433b15f51aec63b8582d0e4ab4",
+      "error": "malformed"
+    },
+    {
+      "file": "broken.docx",
+      "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "sha256": "93c669d77d37bb08b041bc11b2008a62b0505a9a121e63c82a2348a852caf0e6",
+      "error": "malformed"
+    },
+    {
+      "file": "invalid-utf8.txt",
+      "media_type": "text/plain",
+      "sha256": "081c5ba677db4eee82aecba345cfebdf1d727b520644a2c9edab27531ccd0330",
+      "error": "malformed"
+    },
+    {
+      "file": "blank.txt",
+      "media_type": "text/plain",
+      "sha256": "94913c6a8de6130b11d1fa9d5de98aaacd1920339cea3ea3d3f3ff219741f3f2",
+      "error": "no_text"
+    },
+    {
+      "file": "empty.json",
+      "media_type": "application/json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "error": "no_text"
+    },
+    {
+      "file": "unsupported.dat",
+      "media_type": "application/octet-stream",
+      "sha256": "4ec0e3f616423294c266f9e8c64b6b8c9d7f179d4a15044815a6622a3d829fc7",
+      "error": "unsupported"
+    }
+  ]
+}

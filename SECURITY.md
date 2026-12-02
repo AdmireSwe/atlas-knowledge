@@ -1,6 +1,6 @@
 # Security
 
-The M0 API and local database are development services. Bind them to loopback and use synthetic data while access controls and deployment hardening are under development. The health endpoint is public and contains process liveness only.
+The health endpoint exposes process liveness publicly. Every document read and write requires a bearer credential with an applicable grant in the operator-managed access file. To narrow a grant to individual documents, set its `sources` field to the permitted source keys. Replace the file atomically to rotate or revoke credentials. Limit access to the grant file and database credentials to trusted operators and the service account. Bind development services to loopback. Use TLS for any remote bearer-authenticated connection. [Access model and parser isolation](docs/adr/0004-ingestion-boundaries.md)
 
 ## Reporting a vulnerability
 
