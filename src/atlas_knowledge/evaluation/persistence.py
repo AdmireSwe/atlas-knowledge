@@ -17,7 +17,12 @@ from atlas_knowledge.evaluation.report import build_report
 from atlas_knowledge.evaluation.validation import EvaluationIntegrityError, Json, locator, require
 from atlas_knowledge.infrastructure.storage.connection import transaction
 from atlas_knowledge.infrastructure.storage.postgres import read_publication
-from atlas_knowledge.presentation.access import Credential, collection_grant, resolve_credential
+from atlas_knowledge.presentation.access import (
+    Credential,
+    collection_grant,
+    require_writer,
+    resolve_credential,
+)
 from atlas_knowledge.presentation.responses import document
 
 
@@ -49,6 +54,8 @@ def _missing() -> HTTPException:
 def read_run_bytes(dsn: str, workspace_id: str, run_id: UUID, token: str) -> bytes:
     """Read the small access manifest before fetching potentially private report content."""
     credential = _credential(token)
+    if not any(grant.workspace_id == workspace_id for grant in credential.grants):
+        raise _missing()
     try:
         with transaction(dsn, read_snapshot=True) as conn:
             header = conn.execute(
@@ -206,7 +213,9 @@ def save_run(
     sources = sorted(k for k, doc in corpus.documents.items() if doc.split == split)
 
     def authorize() -> None:
-        if not _covers(_credential(token), workspace_id, collections, sources):
+        credential = _credential(token)
+        require_writer(credential)
+        if not _covers(credential, workspace_id, collections, sources):
             raise HTTPException(403, "The credential does not cover the full evaluation scope.")
 
     authorize()

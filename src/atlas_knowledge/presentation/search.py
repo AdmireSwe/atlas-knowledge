@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from collections.abc import Callable, Coroutine
+from dataclasses import replace
 from functools import partial
 from threading import BoundedSemaphore
 from typing import Annotated, Any, Self
@@ -15,6 +16,8 @@ from fastapi.routing import APIRoute
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from starlette.types import Message
 
+from atlas_knowledge.application.answering import AccessChanged
+from atlas_knowledge.application.observation import measured
 from atlas_knowledge.application.retrieval import EmbeddingProvider, SearchResult
 from atlas_knowledge.domain.documents import Scope
 from atlas_knowledge.domain.retrieval import (
@@ -24,13 +27,15 @@ from atlas_knowledge.domain.retrieval import (
     Strategy,
 )
 from atlas_knowledge.infrastructure.embeddings import get_provider as resolve_provider
+from atlas_knowledge.infrastructure.embeddings.remote import RemoteEmbeddings
 from atlas_knowledge.infrastructure.retrieval.semantic import build_index
 from atlas_knowledge.presentation.access import (
     Authorization,
     Identifier,
+    ModelSelection,
     PathId,
     authorize_collections,
-    authorize_document,
+    check_document,
 )
 from atlas_knowledge.search import search
 
@@ -65,6 +70,11 @@ class SearchRequest(BaseModel):
     rrf_k: int = Field(default=60, ge=1, le=10000)
     metadata: dict[MetadataKey, MetadataValue] = Field(default_factory=dict, max_length=32)
     embedding_profile: Identifier | None = None
+
+    def model_selection(self) -> ModelSelection:
+        if self.strategy != "lexical" and self.embedding_profile is not None:
+            return (("embedding", self.embedding_profile),)
+        return ()
 
     @model_validator(mode="after")
     def check_selection(self) -> Self:
@@ -335,6 +345,7 @@ router = APIRouter(
 )
 
 
+@measured("retrieval")
 def retrieve(
     request: SearchRequest,
     scope: AuthorizedScope,
@@ -353,6 +364,13 @@ def retrieve(
     provider = None
     if settings.strategy != "lexical" and request.embedding_profile is not None:
         provider = provider_for(request.embedding_profile)
+
+        def before_send() -> None:
+            refresh_scope()
+
+        before_send()
+        if isinstance(provider, RemoteEmbeddings):
+            provider = replace(provider, before_send=before_send)
     return search(dsn, scope, request.metadata, request.query, settings, provider, refresh_scope)
 
 
@@ -366,8 +384,16 @@ def run_search(
 ) -> SearchResponse:
     """Rank eligible active chunks and return the evidence used by each selected stage."""
 
-    refresh_scope = partial(authorize_collections, workspace_id, request.collections, authorization)
+    refresh_scope = partial(
+        authorize_collections,
+        workspace_id,
+        request.collections,
+        authorization,
+        models=request.model_selection(),
+    )
     result = retrieve(request, refresh_scope(), refresh_scope, provider_for)
+    if result.scope != refresh_scope():
+        raise AccessChanged("The source grants changed during retrieval.")
     response.headers["Cache-Control"] = "no-store"
     return encode_search(result, request.query, request.embedding_profile)
 
@@ -392,7 +418,14 @@ def index_embeddings(
     """Index the requested active document revision in one configured embedding space."""
 
     def check_access() -> None:
-        authorize_document(workspace_id, collection_id, source_key, authorization)
+        check_document(
+            workspace_id,
+            collection_id,
+            source_key,
+            authorization,
+            write=True,
+            models=(("embedding", request.embedding_profile),),
+        )
 
     check_access()
     dsn = database_url()
@@ -401,16 +434,20 @@ def index_embeddings(
             429, "Embedding build capacity is in use.", headers={"Retry-After": "1"}
         )
     try:
+        provider = provider_for(request.embedding_profile)
+        if isinstance(provider, RemoteEmbeddings):
+            provider = replace(provider, before_send=check_access)
         result = build_index(
             dsn,
             Scope(workspace_id, collection_id),
             source_key,
             request.expected_revision,
-            provider_for(request.embedding_profile),
+            provider,
             check_access,
         )
     finally:
         build_slots.release()
+    check_access()
     response.headers["Cache-Control"] = "no-store"
     return BuildResponse(
         workspace_id=workspace_id,

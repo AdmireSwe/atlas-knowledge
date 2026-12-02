@@ -568,3 +568,37 @@ def test_persisted_evidence_rechecks_access_before_commit_and_response(
     config["credentials"][0]["sha256"] = hashlib.sha256(b"").hexdigest()
     study.access.write_text(json.dumps(config))
     assert study.client.get(target).status_code == 401
+
+
+def test_evaluation_reader_can_view_scoped_evidence_but_cannot_write(study: Study) -> None:
+    policy = json.loads(study.access.read_text())
+    credential = policy["credentials"][0]
+    credential["role"] = "writer"
+    for grant in credential["grants"]:
+        grant["providers"] = {
+            "generation": ["reader"],
+            "embedding": ["vectors"],
+            "reranking": ["pairs"],
+        }
+    study.access.write_text(json.dumps(policy))
+    raw = study.run()
+    run_id = save_run(
+        study.dsn, study.workspace, study.corpus, study.matrix, "development", study.token, raw
+    )
+    credential["role"] = "reader"
+    study.access.write_text(json.dumps(policy))
+    path = f"/api/v1/workspaces/{study.workspace}/evaluations/{run_id}"
+    headers = {"Authorization": f"Bearer {study.token}"}
+    assert study.client.get(path, headers=headers).status_code == 200
+    with pytest.raises(HTTPException) as denied:
+        save_run(
+            study.dsn, study.workspace, study.corpus, study.matrix, "development", study.token, raw
+        )
+    assert denied.value.status_code == 403
+    with pytest.raises(EvaluationIntegrityError):
+        study.run()
+    credential["grants"][0]["sources"] = ["lantern"]
+    study.access.write_text(json.dumps(policy))
+    assert study.client.get(path, headers=headers).status_code == 404
+    study.access.write_text('{"credentials":[]}')
+    assert study.client.get(path, headers=headers).status_code == 401

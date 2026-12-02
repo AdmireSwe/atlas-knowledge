@@ -461,3 +461,135 @@ def test_citation_cannot_reach_the_unseen_suffix_of_an_allowed_passage(study: St
     assert frame["passages"] == [{"evidence_id": "E1", "text": prefix}]
     assert status == 502 and error["code"] == "invalid_model_output"
     assert CASES["supported"]["quote"] not in json.dumps(error)
+
+
+def test_explicit_roles_confine_model_context_and_historical_sources(study: Study) -> None:
+    policy = json.loads(study.access_file.read_text())
+    writer, reader = policy["credentials"]
+    writer["role"] = "writer"
+    reader["role"] = "reader"
+    # Both notices are readable. Only hours may leave the service via these model aliases.
+    policy_grant = {"workspace_id": study.workspace, "collection_id": "notices"}
+    reader["grants"] = [
+        {**policy_grant, "sources": ["hours", "margin"]},
+        {
+            **policy_grant,
+            "sources": ["hours"],
+            "providers": {"generation": ["notices"], "reranking": ["pairs"]},
+        },
+    ]
+    study.access_file.write_text(json.dumps(policy))
+    auth = {"Authorization": f"Bearer {study.token}"}
+    assert study.http.get(study.doc("margin") + "/revisions/1", headers=auth).status_code == 200
+    assert study.http.get(study.doc("hours", study.other), headers=auth).status_code == 403
+    assert study.http.put(study.doc("hours"), headers=auth, content="ignored").status_code == 403
+    assert (
+        study.http.post(
+            study.doc("hours") + "/embeddings",
+            headers=auth,
+            json={"expected_revision": 1, "embedding_profile": "local"},
+        ).status_code
+        == 403
+    )
+    assert study.request("answers", generation_profile="other")[0] == 403
+    assert not study.generator.calls and not study.encoder.calls
+    status, answer = study.request("answers")
+    assert status == 200
+    assert {row["source_key"] for row in answer["retrieval"]["hits"]} == {"hours"}
+    assert study.encoder.calls == [(TEXT["hours"],)]
+    assert study.generator.calls[0][1]["passages"] == [{"evidence_id": "E1", "text": TEXT["hours"]}]
+
+    # Revoke the model permission during reranking. No subsequent generation may begin.
+    def remove_provider() -> None:
+        reader["grants"][1]["providers"]["generation"] = []
+        study.access_file.write_text(json.dumps(policy))
+
+    study.encoder.after_score = remove_provider
+    assert study.request("answers")[0] == 403
+    assert len(study.generator.calls) == 1
+    policy["credentials"].remove(reader)
+    study.access_file.write_text(json.dumps(policy))
+    assert study.http.get(study.doc("hours") + "/revisions/1", headers=auth).status_code == 401
+    assert study.request("answers")[0] == 401
+
+
+def test_operational_stage_trace_prices_and_redaction(
+    study: Study, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+    from dataclasses import asdict
+
+    logger = logging.getLogger("atlas.operations")
+    monkeypatch.setattr(logger, "handlers", [caplog.handler])
+    rates = tmp_path / "rates.json"
+    rates.write_text(
+        json.dumps(
+            {
+                "as_of": "2026-11-19",
+                "currency": "USD",
+                "unit": "million_tokens",
+                "source": "fixture-private-price-contract",
+                "rates": [
+                    {
+                        "model": asdict(study.generator.identity),
+                        "input": "2",
+                        "cached_input": "1",
+                        "output": "4",
+                    }
+                ],
+            }
+        )
+    )
+    monkeypatch.setenv("ATLAS_RATE_CARD_FILE", str(rates))
+    path = f"/api/v1/workspaces/{study.workspace}/answers?debug=private-query-param"
+    query = {
+        "query": "Lantern hours",
+        "collections": ["notices"],
+        "strategy": "lexical",
+        "reranker_profile": "pairs",
+        "generation_profile": "notices",
+    }
+    headers = {"Authorization": f"Bearer {study.token}", "X-Correlation-ID": "private-client-id"}
+    for timeout in (False, True):
+        caplog.clear()
+        if timeout:
+            study.generator.error = InferenceTimeout("fixture-secret-timeout-body")
+        response = study.http.post(path, json=query, headers=headers)
+        assert response.status_code == (504 if timeout else 200), response.text
+        records = [json.loads(r.getMessage()) for r in caplog.records if r.name == logger.name]
+        correlation, execution = (
+            response.headers["X-Correlation-ID"],
+            response.headers["X-Execution-ID"],
+        )
+        assert correlation != execution
+        assert all(
+            r["correlation_id"] == correlation and r["execution_id"] == execution for r in records
+        )
+        stages = {r["stage"]: r for r in records if r["event"] == "stage"}
+        assert set(stages) == {"retrieval", "reranking", "generation"}
+        complete = records[-1]
+        assert complete["event"] == "request" and complete["status"] == response.status_code
+        assert complete["route"] == "/api/v1/workspaces/{workspace_id}/answers"
+        assert complete["stage_latency_ms"]["ingestion"] is None
+        assert all(
+            complete["stage_latency_ms"][stage] == r["duration_ms"] >= 0
+            for stage, r in stages.items()
+        )
+        generation = stages["generation"]
+        assert generation["outcome"] == ("provider_timeout" if timeout else "ok")
+        assert generation["tokens"]["input_tokens"] == (None if timeout else 135)
+        assert generation["estimated_cost"] == (None if timeout else "0.000394")
+        assert generation["currency"] == "USD"
+        assert generation["rate_card_sha256"] == hashlib.sha256(rates.read_bytes()).hexdigest()
+        assert complete["error_code"] == ("inference_timeout" if timeout else None)
+        for private in [
+            study.workspace,
+            study.token,
+            *TEXT.values(),
+            "Lantern hours",
+            "private-query-param",
+            "private-client-id",
+            "fixture-private-price-contract",
+            "fixture-secret-timeout-body",
+        ]:
+            assert private not in json.dumps(records)

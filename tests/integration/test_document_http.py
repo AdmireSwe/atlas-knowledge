@@ -223,3 +223,35 @@ def test_chunk_expansion_budget_preserves_the_active_publication(client: TestCli
     assert response.status_code == 413
     assert response.json()["code"] == "chunk_limit_exceeded"
     assert client.get(url).json() == before
+
+
+def test_role_downgrade_before_commit_rolls_back_publication(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from typing import Any
+
+    from atlas_knowledge.domain.documents import IndexSnapshot
+    from atlas_knowledge.infrastructure.storage import postgres
+
+    policy = Path(os.environ["ATLAS_ACCESS_FILE"])
+    record = json.loads(policy.read_text())
+    url = address(uuid4().hex)
+    headers = {"Content-Type": "text/plain"}
+    assert client.put(url, headers=headers, content="First edition.").status_code == 200
+    read = postgres.read_publication
+
+    def downgrade(*args: Any, **kwargs: Any) -> IndexSnapshot:
+        snapshot = read(*args, **kwargs)
+        record["credentials"][0]["role"] = "reader"
+        policy.write_text(json.dumps(record))
+        return snapshot
+
+    with monkeypatch.context() as patch:
+        patch.setattr(postgres, "read_publication", downgrade)
+        result = client.put(url + "?expected_revision=1", headers=headers, content="New edition.")
+        assert result.status_code == 403
+    original = client.get(url)
+    assert original.status_code == 200
+    assert original.json()["revision"] == 1
+    assert client.get(url + "/revisions/2").status_code == 404
