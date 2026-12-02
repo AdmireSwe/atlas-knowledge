@@ -161,10 +161,12 @@ def get_reranker(alias: str) -> CrossEncoder:
     pipeline = "joint-wordpiece-256-v1"
     if precision == "1":
         pipeline += "/x64-u8u8"
-    emulator_path = os.getenv("ATLAS_BENCHMARK_TINYBERT_QEMU")
+    # models.env also provisions ordinary API sessions. Only the live benchmark
+    # opts into the portable CPU path when it enables the precision policy.
+    emulator_path = os.getenv("ATLAS_BENCHMARK_TINYBERT_QEMU") if precision == "1" else None
     emulator = Path(emulator_path) if emulator_path is not None else None
     if emulator is not None:
-        if precision != "1" or not emulator.is_absolute():
+        if not emulator.is_absolute():
             raise ProviderUnavailable("Invalid benchmark CPU emulator configuration.")
         pipeline += f"/qemu-7.2.22-{QEMU_CPU}"
     identity = ModelIdentity(
