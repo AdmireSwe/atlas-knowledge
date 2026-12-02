@@ -6,6 +6,8 @@ A `request` event gives the HTTP status, a stable diagnostic code when available
 
 For model stages, `model_sha256` identifies the pinned provider, model and revision without emitting private endpoint or model names. To match a stage to an operator-held identity, compute SHA-256 of `json.dumps({"provider": provider, "model": model, "revision": revision}, sort_keys=True, separators=(",", ":")).encode()` in Python. `provider_timeout`, `provider_unavailable`, `invalid_model_output`, `storage_unavailable`, `access_denied` and `error` distinguish failed attempts. An interrupted or timed-out model call can incur a charge whose amount remains unknown.
 
+Readiness events distinguish admission, database, access, provider and pricing configuration errors, incompatible migration history and unavailable storage. The public readiness response contains only service status.
+
 Set `ATLAS_RATE_CARD_FILE` to an operator-managed M4 rate card to price generation and embedding attempts. Record the date, currency, source and decimal-string prices per million tokens. Match the exact provider, model and revision. The following example illustrates the file format with synthetic prices.
 
 ```json

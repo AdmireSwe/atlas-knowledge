@@ -80,6 +80,17 @@ Append `-f /absolute/path/provider.yaml` to `dc` and recreate the API after chan
 
 For optional local Ollama, include `-f deployment/ollama.yaml`. The service shares the API network namespace and listens on `127.0.0.1:11434`. Its model store has a separate persistent volume. Provision an approved model with `"${dc[@]}" exec ollama ollama pull MODEL`, record its full digest from the local Ollama tags API and configure it in the chosen embedding and/or generation profile. Check the model licence. No checkpoint is installed by the default stack. For in-process spaCy, MiniLM or TinyBERT, set `ATLAS_BUILD_LOCAL_MODELS=true` before building the API, allow enough memory (`ATLAS_API_MEMORY`), and mount the exact checksummed model artifacts read-only at the paths used by the profiles. For TinyBERT set `ATLAS_RERANKER_MODEL_FILE` to the mounted archive. [Provider configuration and pinned model examples](../README.md)
 
+### Security checks for the installed images
+
+Build the production images with the same Compose files and options used to start the service. Run the advisory check from the checkout. It scans the locked dependencies and the images listed by Compose. For an Ollama deployment, pull the pinned optional image first and include its overlay in the Compose command. Rebuild the API with the chosen local-model extras before scanning that variant. A proxy with a private CA can supply an absolute trust bundle in `ATLAS_SCAN_CA_BUNDLE`.
+
+```bash
+mapfile -t installed_images < <("${dc[@]}" config --images | sort -u)
+./scripts/check-security.sh "${installed_images[@]}"
+```
+
+The check fails on fixable high and critical package advisories. A successful result can coexist with published advisories for which the distributor has no fixed package. The default CI job scans the three core service images. Scanning models and optional provider runtimes remains the operator's responsibility for the variants deployed.
+
 ## Backup, restore and restart
 
 A logical database dump contains private documents, historical versions, lexical and vector indexes, evaluation results and migration history. Use encrypted, access-controlled storage with an independent copy. Save the same release revision and operator state separately, including current access policies, endpoint bindings, price tables, keys and model artifact identities. A database dump excludes credentials and model volumes. Apply current revocations when restoring an older policy backup. Keep the recovered stack isolated until those checks finish.

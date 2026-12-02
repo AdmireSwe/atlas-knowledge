@@ -3,12 +3,14 @@
 import os
 import sys
 from collections import OrderedDict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import Lock
 from time import monotonic
 
 import psycopg
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from psycopg.conninfo import conninfo_to_dict
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -103,6 +105,7 @@ class AdmissionMiddleware:
             return
         client = scope.get("client")
         if not self.admission.enter(client[0] if client else "unknown", monotonic()):
+            scope.setdefault("state", {})["diagnostic_code"] = "request_limit"
             response = JSONResponse(
                 {"code": "request_limit", "detail": "Request capacity exceeded."},
                 status_code=429,
@@ -116,24 +119,41 @@ class AdmissionMiddleware:
             self.admission.leave()
 
 
+class ConfigurationError(ValueError):
+    """The message is a static component name safe for operational diagnostics."""
+
+
+@contextmanager
+def configuration_component(code: str) -> Iterator[None]:
+    try:
+        yield
+    except (ValueError, OSError, RuntimeError, HTTPException, psycopg.Error):
+        raise ConfigurationError(code) from None
+
+
 def validate_configuration() -> str:
     """Validate local inputs without sending credentials or test requests to providers."""
     from atlas_knowledge.infrastructure.configuration import validate_profiles
     from atlas_knowledge.presentation.access import load_access_file
     from atlas_knowledge.telemetry import validate_rate_card_file
 
-    AdmissionSettings.from_env()
-    dsn = os.environ.get("ATLAS_DATABASE_URL")
-    if not dsn:
-        raise ValueError("Missing database configuration.")
-    conninfo_to_dict(dsn)
-    load_access_file()
-    validate_profiles()
-    validate_rate_card_file()
+    with configuration_component("admission_configuration"):
+        AdmissionSettings.from_env()
+    with configuration_component("database_configuration"):
+        dsn = os.environ.get("ATLAS_DATABASE_URL")
+        if not dsn:
+            raise ValueError
+        conninfo_to_dict(dsn)
+    with configuration_component("access_configuration"):
+        load_access_file()
+    with configuration_component("provider_configuration"):
+        validate_profiles()
+    with configuration_component("pricing_configuration"):
+        validate_rate_card_file()
     return dsn
 
 
-def ready() -> JSONResponse:
+def ready(request: Request) -> JSONResponse:
     try:
         dsn = validate_configuration()
         with transaction(dsn, read_snapshot=True) as conn:
@@ -141,11 +161,15 @@ def ready() -> JSONResponse:
                 "SELECT version, fingerprint FROM atlas_schema_migration ORDER BY version"
             ).fetchall()
             if tuple(installed) != migration_history():
-                raise ValueError("Incompatible schema.")
+                raise ConfigurationError("incompatible_schema")
             conn.execute("SELECT vector_dims('[1]'::vector) FROM atlas_active_chunk LIMIT 0")
-    except (ValueError, OSError, RuntimeError, HTTPException, psycopg.Error):
-        return JSONResponse({"status": "unavailable"}, status_code=503)
-    return JSONResponse({"status": "ready"})
+    except ConfigurationError as error:
+        request.state.diagnostic_code = str(error)
+    except psycopg.Error:
+        request.state.diagnostic_code = "storage_unavailable"
+    else:
+        return JSONResponse({"status": "ready"})
+    return JSONResponse({"status": "unavailable"}, status_code=503)
 
 
 def install_operations(app: FastAPI) -> None:
@@ -156,8 +180,8 @@ def install_operations(app: FastAPI) -> None:
 def main() -> int:
     try:
         validate_configuration()
-    except (ValueError, OSError, RuntimeError, HTTPException, psycopg.Error):
-        print("ATLAS configuration validation failed.", file=sys.stderr)
+    except ConfigurationError as error:
+        print(f"ATLAS configuration validation failed ({error}).", file=sys.stderr)
         return 1
     print("ATLAS configuration is valid.")
     return 0
