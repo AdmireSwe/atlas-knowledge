@@ -8,11 +8,9 @@ trap 'rm -rf -- "$scan_dir"' EXIT
 mkdir -p "$scan_dir/input/frontend" "$scan_dir/cache"
 cp uv.lock pyproject.toml "$scan_dir/input/"
 cp frontend/package{,-lock}.json "$scan_dir/input/frontend/"
-# Rootless engines map the container root to the unprivileged user owning these private files.
-scanner_user="$(id -u):$(id -g)"
-if [[ "$(docker info --format '{{json .SecurityOptions}}')" == *name=rootless* ]]; then
-    scanner_user=0:0
-fi
+# Inspect the mount's actual owner inside this engine's UID namespace.
+scanner_user=$(docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+    -v "$scan_dir/cache:/cache:ro" --entrypoint stat "$scanner" -c '%u:%g' /cache)
 trust=()
 if [[ -n "${ATLAS_SCAN_CA_BUNDLE:-}" ]]; then
     trust=(-v "$ATLAS_SCAN_CA_BUNDLE:/run/scan-ca.pem:ro" -e SSL_CERT_FILE=/run/scan-ca.pem)
