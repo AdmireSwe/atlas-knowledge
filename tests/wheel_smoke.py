@@ -9,10 +9,13 @@ from urllib.request import urlopen
 
 from atlas_knowledge.domain.documents import IngestSource
 from atlas_knowledge.infrastructure.parsing import get_parser
+from atlas_knowledge.infrastructure.storage.migrate import MIGRATIONS
 
 
 def check_packaged_ingestion() -> None:
-    assert files("atlas_knowledge.infrastructure.storage").joinpath("0001_index.sql").is_file()
+    storage = files("atlas_knowledge.infrastructure.storage")
+    for migration in MIGRATIONS:
+        assert storage.joinpath(migration).is_file()
     source = IngestSource("local", "manuals", "smoke", "text/plain", b"Package check.")
     sections = get_parser(source.media_type).parse(source)
     assert [section.text for section in sections] == ["Package check."]

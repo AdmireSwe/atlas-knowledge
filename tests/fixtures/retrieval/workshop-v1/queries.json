@@ -1,0 +1,12 @@
+{
+  "exact": {
+    "question": "bicycles",
+    "judgments": {"workshop": 2, "quilt": 0, "garden": 0},
+    "evidence": {"workshop": "mechanic repairs bicycles"}
+  },
+  "paraphrase": {
+    "question": "Technicians fix broken bikes",
+    "judgments": {"workshop": 2, "quilt": 0, "garden": 0},
+    "evidence": {"workshop": "mechanic repairs bicycles"}
+  }
+}

@@ -12,10 +12,15 @@ STATEMENT_TIMEOUT = "30s"
 
 
 @contextmanager
-def transaction(dsn: str) -> Iterator[psycopg.Connection[TupleRow]]:
+def transaction(dsn: str, *, read_snapshot: bool = False) -> Iterator[psycopg.Connection[TupleRow]]:
     with psycopg.connect(dsn, connect_timeout=CONNECT_TIMEOUT_SECONDS) as conn:
         # Post-lock statements need a fresh view of a concurrent publisher or schema installer.
-        conn.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
+        if read_snapshot:
+            # Hybrid lists and coverage checks must see the same active publications.
+            conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+            conn.read_only = True
+        else:
+            conn.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
         conn.execute(
             """SELECT set_config('lock_timeout', %s, true),
                       set_config('statement_timeout', %s, true)""",

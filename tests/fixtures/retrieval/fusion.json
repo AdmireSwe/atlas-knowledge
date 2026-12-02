@@ -1,0 +1,23 @@
+{
+  "lexical": ["gear", "brake", "map"],
+  "semantic": ["brake", "gear", "quilt"],
+  "document_ordinals": {"brake": 1, "map": 2, "gear": 3, "quilt": 4},
+  "cases": [
+    {
+      "k": 2, "lexical_depth": 3, "semantic_depth": 3, "limit": 4,
+      "expected": [
+        ["brake", "7/12", 2, 1],
+        ["gear", "7/12", 1, 2],
+        ["map", "1/5", 3, null],
+        ["quilt", "1/5", null, 3]
+      ]
+    },
+    {
+      "k": 1, "lexical_depth": 1, "semantic_depth": 2, "limit": 2,
+      "expected": [
+        ["gear", "5/6", 1, 2],
+        ["brake", "1/2", null, 1]
+      ]
+    }
+  ]
+}
