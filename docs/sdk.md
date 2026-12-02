@@ -108,6 +108,10 @@ print(run.run_id, run.status)
 
 For an installed wheel or sdist, replace `checkout` with `source_archive=Path("/path/to/release-source.tar.gz")` and `source_sha256=...` from the independently verified release checksums. The runner reads the Git archive's recorded commit, compares the installed package files and reads the matching lockfile. Only this local workflow needs an evaluator DB login and matching model access. The existing `python -m atlas_knowledge.evaluation` entry point also supports private review and adjudication. [Evaluation protocol](evaluation/methodology.md)
 
+Operator study requests start at most eight times per second per run. The production Nginx gateway allows ten starts per second per peer with a burst allowance of 30. The API also enforces a per-peer minute limit. Set the trusted operator's `ATLAS_REQUESTS_PER_MINUTE` to match the server if you changed that limit. The runner uses the lower of eight requests per second and the configured per-minute rate divided by 60, defaulting to four per second when the setting is absent. Other clients on the same peer share capacity. A 429 remains visible. Each request is sent once.
+
+The archive records the effective spacing in `environment.operator_min_request_interval_s`. Client observation wall times include any wait before dispatch. Server timings measure the work after admission. The frozen public benchmarks keep their own measurement schedules.
+
 ## Transport and exceptions
 
 Give `AtlasClient` a service origin. HTTPS uses the system trust store. Plain HTTP is restricted to loopback. The client connects directly, sends the bearer only to that origin and never follows redirects or automatically retries requests. The ordinary network timeout is a per-request deadline from above zero through 120 seconds, default 60. Uploads are limited to 8 MiB and JSON responses to 32 MiB. The trusted evaluation runner applies a per-call network timeout while its full matrix may run considerably longer.

@@ -88,6 +88,8 @@ atlas --api-url http://127.0.0.1:8173 --json evaluations run \
 
 With a source archive, replace `--checkout .` with `--source-archive PATH --source-sha256 DIGEST`. The original operator entry points `python -m atlas_knowledge.evaluation` (including tasks and review) and `python -m atlas_knowledge.credentials` remain available.
 
+`atlas evaluations run` spaces requests to accommodate the default production gateway. If the deployment uses a custom `ATLAS_REQUESTS_PER_MINUTE`, set the same value in the trusted operator environment. The saved run records its effective spacing. [Operator timing and limits](sdk.md)
+
 ## Automate
 
 Successful commands write to stdout. `--json` writes one JSON object or array and preserves the SDK's full public response, including provenance, original rankings, citations and missing measurements. Errors go to stderr. Under `--json` they contain safe `error` and `message` fields. The CLI does not echo rejected arguments, server error bodies or credentials. Shell redirection can persist authorized private data. Use a protected directory or a private umask for those files.

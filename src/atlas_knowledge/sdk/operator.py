@@ -1,8 +1,10 @@
 """Opt-in local evaluation using the trusted runner, current grants and immutable persistence."""
 
 import hashlib
+import os
 import re
 import tarfile
+import time
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryFile
@@ -16,6 +18,7 @@ from atlas_knowledge.evaluation.persistence import save_run
 from atlas_knowledge.evaluation.report import build_report
 from atlas_knowledge.evaluation.runner import run_matrix
 from atlas_knowledge.evaluation.runtime import LocalAPI, environment, environment_from_source
+from atlas_knowledge.operations import AdmissionSettings
 
 from .errors import (
     AtlasError,
@@ -93,6 +96,26 @@ def _release_environment(archive: Path, expected_hash: str | None) -> dict[str, 
     return {**environment_from_source(commit, False, lock), "source_archive_sha256": expected_hash}
 
 
+class _DispatchPacer:
+    """Minimum spacing between request starts in this sequential operator study."""
+
+    def __init__(self) -> None:
+        # Without synchronized operator settings, budget for the production API default.
+        rpm = (
+            AdmissionSettings.from_env().per_minute
+            if "ATLAS_REQUESTS_PER_MINUTE" in os.environ
+            else 240
+        )
+        self.interval = max(1 / 8, 60 / rpm)
+        self.next_start: float | None = None
+
+    def wait(self) -> None:
+        now = time.monotonic()
+        if self.next_start is not None and now < self.next_start:
+            time.sleep(self.next_start - now)
+        self.next_start = time.monotonic() + self.interval
+
+
 def run_evaluation(
     transport: Transport,
     workspace: str,
@@ -123,6 +146,8 @@ def run_evaluation(
             if source_archive is not None
             else environment(checkout if checkout is not None else Path.cwd())
         )
+        pacer = _DispatchPacer()
+        provenance["operator_min_request_interval_s"] = pacer.interval
         corpus = load_corpus(dataset)
         plan = Matrix.model_validate(read_object(matrix))
         card = read_object(rate_card) if rate_card is not None else None
@@ -134,7 +159,9 @@ def run_evaluation(
             workspace_id=workspace,
             dsn=dsn,
             token=token,
-            client=LocalAPI(f"http://{host}:{transport.port}", timeout=transport.timeout),
+            client=LocalAPI(
+                f"http://{host}:{transport.port}", timeout=transport.timeout, before_send=pacer.wait
+            ),
             environment=provenance,
         )
         raw["rate_card"] = card
