@@ -41,6 +41,23 @@ probe() {
 }
 start
 probe seed
+"${compose[@]}" exec -T db psql -X -U postgres -d atlas -v ON_ERROR_STOP=1 <<'SQL'
+SELECT current_setting('server_version') AS postgresql, extversion AS pgvector
+FROM pg_extension WHERE extname='vector';
+DO $$
+BEGIN
+    IF has_table_privilege('atlas_api','atlas_schema_migration','INSERT')
+       OR has_table_privilege('atlas_api','atlas_evaluation_run','INSERT')
+       OR NOT has_table_privilege('atlas_evaluator','atlas_evaluation_run','INSERT')
+       OR has_table_privilege('atlas_evaluator','atlas_evaluation_run','UPDATE') THEN
+        RAISE EXCEPTION 'Unexpected database role permissions';
+    END IF;
+END $$;
+BEGIN;
+SET LOCAL ROLE atlas_evaluator;
+SELECT 1 FROM atlas_document FOR SHARE;
+ROLLBACK;
+SQL
 "${compose[@]}" down
 start
 probe restarted
