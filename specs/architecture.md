@@ -1,6 +1,6 @@
 # Architecture
 
-The M0 runtime has three parts. The Python package serves a liveness endpoint at `GET /api/v1/health` with the response `{"status":"ok"}`. It can answer before a database or model is configured. The React development shell requests that endpoint to display availability. A separate local Compose service provides PostgreSQL and pgvector for development and integration checks. M1 adds the document endpoints and transactional store described below. M2 adds lexical and semantic indexes, scoped search and rank fusion. Generation is scheduled for M3.
+The M0 runtime has three parts. The Python package serves a liveness endpoint at `GET /api/v1/health` with the response `{"status":"ok"}`. It can answer before a database or model is configured. The React development shell requests that endpoint to display availability. A separate local Compose service provides PostgreSQL and pgvector for development and integration checks. M1 adds the document endpoints and transactional store described below. M2 adds lexical and semantic indexes, scoped search and rank fusion. M3 adds reranking and cited answers over the same authorized search results.
 
 ## Boundaries and dependencies
 
@@ -55,6 +55,12 @@ A document embedding build takes its expected active revision and an operator-de
 
 An embedding space identifies the provider, model, revision and vector dimension. Validate the returned space, batch ordering, count and numeric values. Require finite, nonzero float32 vectors and normalize them for cosine scoring. Hybrid retrieval reads both candidate lists and their coverage in one repeatable-read transaction. The response exposes effective settings, separate input ranks and scores, final ranks, and authorized source/version/revision/representation/chunk locators. A locator resolves the page, section and Unicode span through the M1 historical read endpoint. [Retrieval index decision](../docs/adr/0005-retrieval-indexes.md)
 
+## M3 inference contracts
+
+A v1 rerank or answer request carries M2 search settings. The server obtains the candidates through ordinary scoped retrieval. Model profiles are server-managed aliases. A joint query–passage cross-encoder can rescore a bounded prefix. Preserve the retrieval lists, previous positions and scores, model logits and effective depths. For a finite tie in model score, retain incoming retrieval order. A successful answer response includes stage durations in milliseconds, prompt revision, model identities, decoding parameters and provider-reported token counts. A missing count is null.
+
+The server gives each admitted passage a request-local evidence ID and sends its bounded text in a data message. The model may return `answered` with individually cited claims, or `insufficient_evidence` with an empty claims list. A citation supplies an evidence ID and a unique verbatim quote within the admitted passage. The server resolves the ID and offsets against its immutable retrieval snapshot. The existing grant-protected historical publication route exposes the original section, page when available, and Unicode span for independent verification. Claims carry `support_judgement: "not_assessed"`. The [evidence and inference decision](../docs/adr/0006-grounded-inference.md) describes the trust boundary and failure semantics.
+
 ## Measurement and evaluation
 
 An evaluation run calls the same authorized retrieval and generation use cases as an interactive request. Record corpus, judgments, index and model revisions, configuration, per-query rankings, citations and stage durations. Contrasting chunkers or embedding spaces requires distinct index representations of the same versioned corpus. Correlate token counts with the reporting provider and cost estimates with a versioned price table. Preserve missing measurements as unknown. Metric definitions, scoring units and dataset conventions are specified in the [evaluation protocol](../docs/evaluation/methodology.md).
@@ -66,3 +72,4 @@ An evaluation run calls the same authorized retrieval and generation use cases a
 - [Clients and development tooling](../docs/adr/0003-clients-and-tooling.md)
 - [Credentials and document processing](../docs/adr/0004-ingestion-boundaries.md)
 - [Retrieval indexes and model identity](../docs/adr/0005-retrieval-indexes.md)
+- [Bounded inference and citation resolution](../docs/adr/0006-grounded-inference.md)

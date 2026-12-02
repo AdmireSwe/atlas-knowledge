@@ -1,6 +1,7 @@
 """HTTP entry point for the ATLAS Knowledge service."""
 
 from collections.abc import Callable
+from dataclasses import asdict
 from importlib.metadata import version
 from typing import Literal
 
@@ -8,6 +9,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from atlas_knowledge.application.answering import (
+    AccessChanged,
+    InferenceError,
+    InferenceTimeout,
+    InvalidModelOutput,
+    ProviderUnavailable,
+)
 from atlas_knowledge.application.indexing import (
     DocumentLimitExceeded,
     DocumentNotFound,
@@ -20,6 +28,7 @@ from atlas_knowledge.application.indexing import (
 )
 from atlas_knowledge.application.retrieval import EmbeddingUnavailable, IncompleteIndex
 from atlas_knowledge.domain.chunking import ChunkLimitExceeded
+from atlas_knowledge.presentation.answers import router as answer_router
 from atlas_knowledge.presentation.documents import router as document_router
 from atlas_knowledge.presentation.search import router as search_router
 
@@ -36,10 +45,18 @@ async def health() -> HealthResponse:
     return HealthResponse(status="ok")
 
 
-def document_error(status: int, code: str) -> Callable[[Request, Exception], JSONResponse]:
+def api_error(
+    status: int, code: str, message: str | None = None
+) -> Callable[[Request, Exception], JSONResponse]:
     def respond(request: Request, error: Exception) -> JSONResponse:
+        body: dict[str, object] = {
+            "detail": message if message is not None else str(error),
+            "code": code,
+        }
+        if isinstance(error, InferenceError) and error.trace is not None:
+            body["trace"] = asdict(error.trace)
         return JSONResponse(
-            {"detail": str(error), "code": code},
+            body,
             status_code=status,
             headers={"Cache-Control": "no-store"},
         )
@@ -60,7 +77,17 @@ for error_type, status, code in (
     (StorageUnavailable, 503, "storage_unavailable"),
     (ParserUnavailable, 503, "parser_unavailable"),
 ):
-    app.add_exception_handler(error_type, document_error(status, code))
+    app.add_exception_handler(error_type, api_error(status, code))
+
+# Provider diagnostics may contain private endpoints, response bodies or document content.
+for inference_error, status, code, message in (
+    (AccessChanged, 403, "access_changed", "Source access changed during the request."),
+    (InferenceTimeout, 504, "inference_timeout", "Model inference timed out."),
+    (InvalidModelOutput, 502, "invalid_model_output", "The model returned an invalid response."),
+    (ProviderUnavailable, 503, "provider_unavailable", "The configured provider is unavailable."),
+):
+    app.add_exception_handler(inference_error, api_error(status, code, message))
 
 app.include_router(document_router)
 app.include_router(search_router)
+app.include_router(answer_router)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added v1 reranking and cited-answer endpoints over authorized search results, a pinned local cross-encoder, and schema-constrained OpenAI-compatible and Ollama generation. Responses preserve retrieval evidence and resolve verbatim quotations to immutable publications. Model identities, stage timings and available token counts accompany the result.
+
 - Added authenticated lexical, semantic and hybrid chunk search with per-stage evidence and versioned citations. PostgreSQL migrations backfill lexical terms for existing publications. Document embedding builds are revision-checked and keyed to the selected model space.
 - Added OpenAI-compatible and Ollama embedding adapters and an optional pretrained local vector model. The labelled local example runs through the public HTTP API and PostgreSQL.
 

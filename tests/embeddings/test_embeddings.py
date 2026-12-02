@@ -372,3 +372,11 @@ def test_provider_deadline_interrupts_a_stalled_response(monkeypatch: pytest.Mon
             release.set()
             server.shutdown()
             server_thread.join()
+
+
+def test_ambiguous_wire_model_identity_is_rejected() -> None:
+    payload = b'{"model":"other","model":"1","data":[{"index":0,"embedding":[1,0]}]}'
+    with wire([Reply(payload)]) as (base, _):
+        provider = RemoteEmbeddings(SPACE, "openai-compatible", base, None)
+        with pytest.raises(EmbeddingUnavailable, match="ambiguous JSON fields"):
+            validated_embed(provider, ["fixture"], purpose="query")

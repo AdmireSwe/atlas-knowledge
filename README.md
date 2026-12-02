@@ -2,7 +2,7 @@
 
 ATLAS Knowledge is an open-source retrieval-augmented generation (RAG) platform in development. Its goal is to let teams index their own documents, retrieve evidence within a workspace’s access rules, and evaluate how retrieval decisions affect answers and citations.
 
-**Current status — M2 retrieval engine.** The versioned API ingests documents and searches their active chunks using PostgreSQL full-text ranking, pgvector cosine similarity or reciprocal rank fusion. Workspace, collection and source grants apply to every strategy. The browser remains a development status page. Reranking and answer generation are scheduled for M3. [Milestones](specs/roadmap.md)
+**Current status — M3 reranking and grounded generation.** The versioned API ingests documents, searches authorized chunks, reranks candidates with a local cross-encoder, and generates claim-level answers with resolvable quotations. The browser provides a development status page. [Milestones](specs/roadmap.md)
 
 ## Run the API and web client
 
@@ -107,6 +107,32 @@ Download the official `en_core_web_md-3.8.0-py3-none-any.whl` release, then run 
 ```sh
 uv run --locked --extra local-embeddings python examples/local_retrieval.py /absolute/path/to/en_core_web_md-3.8.0-py3-none-any.whl
 ```
+
+## Generate a cited answer
+
+Set `ATLAS_GENERATION_PROFILES_FILE` in the API process. For an OpenAI-compatible endpoint, use an operator-controlled profile such as the following. Replace the example deployment and URL. The deployment must stay bound to the same weights and support native JSON-schema output.
+
+```json
+{"profiles":{"manuals-chat":{
+  "kind":"openai-compatible","base_url":"https://models.example.org/v1",
+  "api_key_env":"GENERATION_API_KEY","model":"manuals-instruct",
+  "revision":"manuals-instruct-2026-01","timeout_seconds":60
+}}}
+```
+
+For Ollama, set `kind` to `ollama`, `base_url` to the server root, `model` to the installed tag and `revision` to its full manifest SHA-256. A local server can use loopback HTTP. Keep the tag bound to that digest throughout inference.
+
+```sh
+curl --fail-with-body -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+  --data '{"collections":["manuals"],"query":"Which retrieval strategies does ATLAS support?","generation_profile":"manuals-chat"}' \
+  http://127.0.0.1:8173/api/v1/workspaces/demo/answers
+```
+
+The `claims` array is the answer. Each citation identifies the exact quote, document version, publication revision, page when known, and section offsets. Open the document's `/revisions/{revision}` route to inspect the source. A valid quotation establishes where the quoted text occurs. Whether it supports the claim requires a separate judgment.
+
+To enable reranking, download the pinned FlashRank TinyBERT archive, export its absolute path as `ATLAS_RERANKER_MODEL_FILE`, and start the API with `uv run --locked --extra reranking uvicorn atlas_knowledge.api:app`. Add `"reranker_profile":"tinybert","rerank_depth":10` to the answer request. To inspect just the reranking stage, send the search and reranker fields to `POST /api/v1/workspaces/{workspace_id}/rerank`. The example prints the original positions and measured logits. The published FlashRank model archive is distributed separately under CC BY-SA 4.0. [Pinned model archive](https://huggingface.co/prithivida/flashrank/resolve/4ff30d6163a07ff49500df0cb461bcace1394493/ms-marco-TinyBERT-L-2-v2.zip) · [Cross-encoder example](examples/local_reranking.py)
+
+The local generation example runs a pinned Qwen2.5 0.5B model through llama.cpp and the OpenAI-compatible adapter using a small public passage. It checks the generated claim, quotation and character offsets. [Pretrained generation example](examples/local_generation.py)
 
 ## Project guide
 
