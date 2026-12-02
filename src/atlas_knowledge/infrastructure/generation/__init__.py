@@ -2,13 +2,13 @@
 
 import hashlib
 import os
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from atlas_knowledge.application.answering import Generator, ModelIdentity, ProviderUnavailable
-from atlas_knowledge.infrastructure.configuration import read_configuration
-from atlas_knowledge.infrastructure.provider_http import endpoint, ollama_revision
+from atlas_knowledge.infrastructure.configuration import provider_secret, read_configuration
+from atlas_knowledge.infrastructure.provider_http import ollama_revision, permitted_endpoint
 
 from .remote import RemoteGenerator
 
@@ -25,7 +25,9 @@ class _Profile(BaseModel):
 
 class _Configuration(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
-    profiles: dict[str, _Profile]
+    profiles: dict[
+        Annotated[str, Field(pattern=r"^[a-zA-Z0-9_~-][a-zA-Z0-9._~-]{0,199}$")], _Profile
+    ]
 
 
 def get_generator(alias: str) -> Generator:
@@ -37,21 +39,31 @@ def get_generator(alias: str) -> Generator:
         profile = config.profiles.get(alias)
         if profile is None:
             raise ProviderUnavailable("The requested generation profile is unavailable.")
-        base_url = endpoint(profile.base_url)
-        if any(
-            not value.strip() or any(ord(char) < 32 for char in value)
-            for value in (profile.model, profile.revision)
-        ):
-            raise ValueError("Invalid model identity.")
-        revision = (
-            ollama_revision(profile.revision) if profile.kind == "ollama" else profile.revision
-        )
-        provider = profile.kind + "@" + hashlib.sha256(base_url.encode()).hexdigest()
-        identity = ModelIdentity(provider, profile.model, revision)
-        return RemoteGenerator(
-            identity, profile.kind, base_url, profile.api_key_env, profile.timeout_seconds
-        )
+        return _resolve(profile)
     except (OSError, ValueError) as error:
         raise ProviderUnavailable(
             "Generation profile configuration is invalid or unreadable."
         ) from error
+
+
+def _resolve(profile: _Profile) -> Generator:
+    base_url = permitted_endpoint(profile.base_url, profile.api_key_env)
+    if any(
+        not value.strip() or any(ord(char) < 32 for char in value)
+        for value in (profile.model, profile.revision)
+    ):
+        raise ValueError("Invalid model identity.")
+    revision = ollama_revision(profile.revision) if profile.kind == "ollama" else profile.revision
+    provider = profile.kind + "@" + hashlib.sha256(base_url.encode()).hexdigest()
+    identity = ModelIdentity(provider, profile.model, revision)
+    return RemoteGenerator(
+        identity, profile.kind, base_url, profile.api_key_env, profile.timeout_seconds
+    )
+
+
+def validate_profiles(path: str) -> None:
+    config = _Configuration.model_validate_json(read_configuration(path))
+    for profile in config.profiles.values():
+        _resolve(profile)
+        if profile.api_key_env:
+            provider_secret(profile.api_key_env)

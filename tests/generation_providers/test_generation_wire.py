@@ -411,12 +411,17 @@ def test_ollama_revocation_after_inventory_prevents_chat(
         provider = configure(tmp_path, monkeypatch, "ollama", base)
         denial = HTTPException(403, "Access changed")
 
+        checks: list[int] = []
+
         def recheck() -> None:
-            assert [call.path for call in calls] == ["/api/tags"]
-            raise denial
+            checks.append(len(calls))
+            if calls:
+                assert [call.path for call in calls] == ["/api/tags"]
+                raise denial
 
         with pytest.raises(HTTPException) as caught:
             provider.generate(SYSTEM, QUESTION, SETTINGS, before_send=recheck)
+        assert checks == [0, 1]
         assert caught.value is denial
         assert [call.path for call in calls] == ["/api/tags"]
 
@@ -443,3 +448,75 @@ def test_access_rechecked_after_connection_before_post(
         with pytest.raises(PermissionError, match="Grant revoked"):
             provider.generate(SYSTEM, QUESTION, SETTINGS, before_send=recheck)
         assert calls == []
+
+
+def test_production_endpoint_and_key_policy_is_rechecked_before_dispatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from atlas_knowledge.infrastructure.configuration import validate_profiles
+
+    monkeypatch.setenv("ATLAS_ENVIRONMENT", "production")
+    policy = tmp_path / "destinations.json"
+    secret = tmp_path / "model-key"
+    secret.write_text("fixture-credential\n")
+    monkeypatch.setenv("FIXTURE_MODEL_KEY_FILE", str(secret))
+    monkeypatch.delenv("FIXTURE_MODEL_KEY", raising=False)
+    monkeypatch.delenv("ATLAS_PROVIDER_ENDPOINTS_FILE", raising=False)
+    with wire([Reply(completion())]) as (base, calls):
+
+        def configured() -> Generator:
+            return configure(
+                tmp_path, monkeypatch, "openai-compatible", base, api_key_env="FIXTURE_MODEL_KEY"
+            )
+
+        with pytest.raises(ProviderUnavailable):
+            configured()
+        monkeypatch.setenv("ATLAS_PROVIDER_ENDPOINTS_FILE", str(policy))
+        policy.write_text(json.dumps({"endpoints": [{"base_url": base, "api_key_env": "OTHER"}]}))
+        with pytest.raises(ValueError):
+            validate_profiles()
+        with pytest.raises(ProviderUnavailable):
+            configured()
+        policy.write_text(
+            json.dumps({"endpoints": [{"base_url": base, "api_key_env": "FIXTURE_MODEL_KEY"}]})
+        )
+        validate_profiles()
+        provider = configured()
+        provider.generate(SYSTEM, QUESTION, SETTINGS, before_send=allow_dispatch)
+        assert [call.token for call in calls] == ["Bearer fixture-credential"]
+
+        def withdraw_destination() -> None:
+            policy.write_text('{"endpoints":[]}')
+
+        with pytest.raises(ProviderUnavailable):
+            provider.generate(SYSTEM, QUESTION, SETTINGS, before_send=withdraw_destination)
+        assert len(calls) == 1
+
+
+def test_production_rejects_ambiguous_secret_bindings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from atlas_knowledge.infrastructure.configuration import provider_secret
+
+    path = tmp_path / "fixture"
+    path.write_text("fixture-file")
+    monkeypatch.setenv("FIXTURE_MODEL_KEY_FILE", str(path))
+    monkeypatch.setenv("FIXTURE_MODEL_KEY", "fixture-env")
+    with pytest.raises(ValueError):
+        provider_secret("FIXTURE_MODEL_KEY")
+
+
+@pytest.mark.parametrize(
+    ("hostname", "scheme", "peer"),
+    [
+        ("models.example", "https", "169.254.1.1"),
+        ("models.example", "https", "::ffff:169.254.1.1"),
+        ("models.example", "https", "127.0.0.1"),
+        ("localhost", "http", "192.0.2.1"),
+    ],
+)
+def test_connected_peer_must_match_locality_policy(hostname: str, scheme: str, peer: str) -> None:
+    from atlas_knowledge.infrastructure.provider_http import _check_peer
+
+    with pytest.raises(ValueError):
+        _check_peer(hostname, scheme, peer)

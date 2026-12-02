@@ -476,3 +476,31 @@ def test_ambiguous_wire_model_identity_is_rejected() -> None:
         provider = RemoteEmbeddings(SPACE, "openai-compatible", base, None)
         with pytest.raises(EmbeddingUnavailable, match="ambiguous JSON fields"):
             validated_embed(provider, ["fixture"], purpose="query")
+
+
+def test_embedding_revocation_after_inventory_prevents_document_dispatch() -> None:
+    from atlas_knowledge.application.answering import AccessChanged
+
+    inventory = Reply({"models": [{"name": "lab:7", "digest": DIGEST}]})
+    with wire([inventory]) as (base, calls):
+
+        def recheck() -> None:
+            if calls:
+                raise AccessChanged("The grant changed.")
+
+        space = EmbeddingSpace("ollama", "lab:7", "sha256:" + DIGEST, 2)
+        provider = RemoteEmbeddings(space, "ollama", base, None, before_send=recheck)
+        with pytest.raises(AccessChanged):
+            validated_embed(provider, ["permitted until revocation"], purpose="document")
+        assert [call.path for call in calls] == ["/api/tags"]
+
+
+def test_embedding_timeout_has_distinct_type_and_private_reply_stays_private() -> None:
+    from atlas_knowledge.application.retrieval import EmbeddingTimeout
+
+    with wire([Reply("fixture upstream diagnostic", 504)]) as (base, calls):
+        provider = RemoteEmbeddings(SPACE, "openai-compatible", base, None)
+        with pytest.raises(EmbeddingTimeout) as caught:
+            validated_embed(provider, ["fixture sample"], purpose="query")
+        assert len(calls) == 1
+        assert "fixture" not in str(caught.value)

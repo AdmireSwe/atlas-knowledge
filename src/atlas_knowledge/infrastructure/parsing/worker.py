@@ -1,9 +1,11 @@
 """Private Linux worker. Document bytes travel over stdin and bounded JSON over stdout."""
 
+import codecs
 import json
 import resource
 import sys
 from collections.abc import Iterator
+from importlib import import_module
 
 from atlas_knowledge.application.indexing import DocumentLimitExceeded, MalformedDocument
 
@@ -16,6 +18,7 @@ from .limits import (
     EncryptedPdf,
     WorkerExit,
 )
+from .sandbox import restrict_worker
 from .text import Passage, html_text, json_text, plain_text
 
 
@@ -35,17 +38,38 @@ def _read(name: str, payload: bytes) -> Iterator[Passage]:
     raise RuntimeError("Unknown worker format.")
 
 
-def _local_only(event: str, args: tuple[object, ...]) -> None:
-    # Readers consume bytes. They have no reason to resolve hosts or launch external decoders.
-    if event.startswith("socket.") or event in {
-        "subprocess.Popen",
-        "os.system",
-        "os.posix_spawn",
-        "os.exec",
-        "os.fork",
-        "os.forkpty",
-    }:
-        raise MalformedDocument("The document requires an unsupported external operation.")
+def _preload(name: str) -> None:
+    """Load trusted code and codecs before the worker loses access to the filesystem."""
+    codecs.lookup("utf-8-sig")
+    match name:
+        case "markdown":
+            import_module("markdown_it")
+            import_module("mdurl")
+            # URL normalization uses the standard IDNA codec for internationalized hosts.
+            codecs.lookup("idna")
+        case "pdf":
+            import_module(__package__ + ".binary")
+            import_module("pypdf.filters")
+            import_module("pypdf.xmp")
+            for encoding in (
+                "utf-16-be",
+                "utf-16-le",
+                "utf-16",
+                "charmap",
+                "gb18030",
+                "gbk",
+                "big5",
+                "cp949",
+                "cp950",
+                "cp936",
+                "cp932",
+                "shift_jis",
+            ):
+                codecs.lookup(encoding)
+        case "docx":
+            import_module(__package__ + ".binary")
+            import_module("defusedxml.ElementTree")
+            codecs.lookup("cp437")
 
 
 def _cap(kind: int, soft: int, hard: int) -> None:
@@ -62,7 +86,9 @@ def main() -> int:
     _cap(resource.RLIMIT_CPU, CPU_SECONDS, CPU_SECONDS + 1)
     _cap(resource.RLIMIT_AS, MEMORY_BYTES, MEMORY_BYTES)
     _cap(resource.RLIMIT_FSIZE, MAX_OUTPUT_BYTES, MAX_OUTPUT_BYTES)
-    sys.addaudithook(_local_only)
+    _cap(resource.RLIMIT_NOFILE, 32, 32)
+    _preload(sys.argv[1])
+    restrict_worker()
     try:
         data = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
         if len(data) > MAX_INPUT_BYTES:

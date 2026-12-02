@@ -183,3 +183,41 @@ def test_worker_deadline_exhaustion(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("atlas_knowledge.infrastructure.parsing.WALL_SECONDS", 0.001)
     with pytest.raises(DocumentLimitExceeded, match="time"):
         parse("text/plain", b"Ordinary reading-room record.")
+
+
+def test_kernel_filter_allows_stdio_and_denies_files_and_sockets(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    sample = tmp_path / "ordinary-sibling-file"
+    sample.write_text("fixture")
+    probe = """
+import os
+import socket
+import sys
+from atlas_knowledge.infrastructure.parsing.sandbox import restrict_worker
+restrict_worker()
+try:
+    open(sys.argv[1], 'rb').close()
+except PermissionError:
+    pass
+else:
+    raise RuntimeError('File open unexpectedly succeeded.')
+try:
+    socket.socket().close()
+except PermissionError:
+    pass
+else:
+    raise RuntimeError('Socket creation unexpectedly succeeded.')
+os.write(1, os.read(0, 64))
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", probe, str(sample)],
+        input=b"stdio works",
+        cwd="/",
+        env={},
+        capture_output=True,
+        check=True,
+        timeout=5,
+    )
+    assert result.stdout == b"stdio works"
