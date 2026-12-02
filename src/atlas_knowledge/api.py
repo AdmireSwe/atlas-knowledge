@@ -26,13 +26,19 @@ from atlas_knowledge.application.indexing import (
     StorageUnavailable,
     UnsupportedMediaType,
 )
-from atlas_knowledge.application.retrieval import EmbeddingUnavailable, IncompleteIndex
+from atlas_knowledge.application.retrieval import (
+    EmbeddingTimeout,
+    EmbeddingUnavailable,
+    IncompleteIndex,
+)
 from atlas_knowledge.domain.chunking import ChunkLimitExceeded
+from atlas_knowledge.operations import install_operations
 from atlas_knowledge.presentation.answers import router as answer_router
 from atlas_knowledge.presentation.documents import router as document_router
 from atlas_knowledge.presentation.evaluations import router as evaluation_router
 from atlas_knowledge.presentation.search import SpaceResponse
 from atlas_knowledge.presentation.search import router as search_router
+from atlas_knowledge.telemetry import install_telemetry
 
 app = FastAPI(title="ATLAS Knowledge", version=version("atlas-knowledge"))
 
@@ -51,6 +57,7 @@ def api_error(
     status: int, code: str, message: str | None = None
 ) -> Callable[[Request, Exception], JSONResponse]:
     def respond(request: Request, error: Exception) -> JSONResponse:
+        request.state.diagnostic_code = code
         body: dict[str, object] = {
             "detail": message if message is not None else str(error),
             "code": code,
@@ -73,7 +80,6 @@ def api_error(
 
 for error_type, status, code in (
     (IncompleteIndex, 409, "incomplete_index"),
-    (EmbeddingUnavailable, 503, "embedding_unavailable"),
     (DocumentNotFound, 404, "document_not_found"),
     (RevisionConflict, 409, "revision_conflict"),
     (DocumentLimitExceeded, 413, "document_limit_exceeded"),
@@ -88,6 +94,8 @@ for error_type, status, code in (
 
 # Provider diagnostics may contain private endpoints, response bodies or document content.
 for inference_error, status, code, message in (
+    (EmbeddingUnavailable, 503, "embedding_unavailable", "The embedding provider is unavailable."),
+    (EmbeddingTimeout, 503, "embedding_timeout", "The embedding provider timed out."),
     (AccessChanged, 403, "access_changed", "Source access changed during the request."),
     (InferenceTimeout, 504, "inference_timeout", "Model inference timed out."),
     (InvalidModelOutput, 502, "invalid_model_output", "The model returned an invalid response."),
@@ -99,3 +107,6 @@ app.include_router(document_router)
 app.include_router(search_router)
 app.include_router(answer_router)
 app.include_router(evaluation_router)
+
+install_operations(app)
+install_telemetry(app)

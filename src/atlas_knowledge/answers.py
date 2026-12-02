@@ -24,6 +24,7 @@ from atlas_knowledge.application.answering import (
 )
 from atlas_knowledge.application.citations import parse_answer
 from atlas_knowledge.application.grounding import PROMPT_REVISION, build_evidence, build_prompt
+from atlas_knowledge.application.observation import measured
 from atlas_knowledge.application.reranking import rerank
 from atlas_knowledge.application.retrieval import SearchResult
 from atlas_knowledge.domain.retrieval import AuthorizedScope
@@ -93,7 +94,11 @@ def execute(
         check_access()
         start = perf_counter()
         try:
-            yield
+            with measured(stage, model) as sample:
+                try:
+                    yield
+                finally:
+                    sample.usage = usage
         except InferenceError as error:
             check_access()
             timings[stage] = _elapsed_ms(start)
