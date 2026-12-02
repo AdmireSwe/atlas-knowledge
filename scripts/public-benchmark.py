@@ -35,6 +35,8 @@ def model_manifest(path: Path) -> dict[str, Any]:
         "minilm_graph",
         "minilm_tokenizer",
         "tinybert",
+        "tinybert_qemu",
+        "tinybert_qemu_package",
         "qwen_weights",
         "llama_binary_archive",
         "llama_cpu_kernel",
@@ -44,6 +46,7 @@ def model_manifest(path: Path) -> dict[str, Any]:
         "llama_release",
         "llama_cpu_kernel",
         "context_tokens",
+        "tinybert_cpu",
         "threads",
         "seed",
     }:
@@ -55,6 +58,7 @@ def model_manifest(path: Path) -> dict[str, Any]:
     if (
         raw["llama_release"] != "b6800"
         or raw["llama_cpu_kernel"] != "libggml-cpu-haswell.so"
+        or raw["tinybert_cpu"] != "Haswell-v1"
         or raw["context_tokens"] != 4096
         or type(raw["threads"]) is not int
         or raw["threads"] != 1

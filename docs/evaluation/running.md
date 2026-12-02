@@ -24,6 +24,8 @@ Use a clean checkout, Linux x86-64 with AVX2, Python 3.12, uv and Docker with th
 
 Fresh public trials run the pinned b6800 llama.cpp binary with its Haswell AVX2 CPU kernel, one inference and prompt-processing thread, one slot and seed 42. The provisioning script checks which kernel the server actually mapped. Its SHA-256, filename and inference settings appear in `environment.model_provisioning`. This fixes the kernel choice across x86-64 runner generations. The archived M4 runs retain their recorded settings.
 
+The TinyBERT worker in each public trial uses ONNX Runtime's x64 quantization precision mode inside the same emulated Haswell-v1 CPU. Provisioning needs `dpkg-deb` and extracts the static x86-64 QEMU binary from the checksum-pinned Debian Bookworm `qemu-user-static` package (QEMU 7.2.22, GPL-2.0). Both the package and executable digests appear in the model manifest. Each worker verifies the executable before use and retains its CPU, memory and elapsed-time budgets. The emulator adds latency to the public reranker measurements. Ordinary API deployments use native execution. [Debian QEMU package](https://packages.debian.org/bookworm/qemu-user-static)
+
 
 ```bash
 study_dir=$(mktemp -d)

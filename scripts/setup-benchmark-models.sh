@@ -21,6 +21,9 @@ spacy_sha=5e6329fe3fecedb1d1a02c3ea2172ee0fede6cea6e4aefb6a02d832dba78a310
 graph_sha=b941bf19f1f1283680f449fa6a7336bb5600bdcd5f84d10ddc5cd72218a0fd21
 tokenizer_sha=be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037
 tinybert_sha=752eddf1c5ece3c5e6115e9ab52eb3b16436bbf9b3a091cbb62b5b8eadc47105
+qemu_deb=qemu-user-static_7.2+dfsg-7+deb12u18+b3_amd64.deb
+qemu_deb_sha=c3e3ba2bd87f8c5b9a5da5ef21b5a3b82d7c63b89dd448d9ddaa4eabc5b6e402
+qemu_sha=8f2e8d5017b23a877fdf52e4021e6348bb5ad92306dd0d0615159ab6276da442
 qwen_sha=f1ad9d1174ce6ab47b584d522634c47e411b75bffdffd9a4e106e21e882392e5
 llama_sha=1acbf4a98ef27642f09b121def84144dde77b773f1dd6bfd6f131a370c81f7cf
 cpu_backend=libggml-cpu-haswell.so
@@ -61,6 +64,14 @@ acquire() {
     fi
     mv -f -- "$partial" "$destination"
 }
+
+# Extract only the checksum-pinned static Linux user-mode emulator from Debian's archive.
+acquire "$qemu_deb" "$qemu_deb_sha" "https://deb.debian.org/debian/pool/main/q/qemu/$qemu_deb"
+qemu_dir=$(mktemp -d "$scratch_dir/tinybert-cpu-XXXXXXXX")
+qemu="$qemu_dir/qemu-x86_64-static"
+dpkg-deb --fsys-tarfile "$model_dir/$qemu_deb" | tar -xO ./usr/bin/qemu-x86_64-static > "$qemu"
+verified "$qemu" "$qemu_sha" || { echo "Invalid TinyBERT CPU emulator" >&2; exit 1; }
+chmod 0500 "$qemu"
 
 wheel=en_core_web_md-3.8.0-py3-none-any.whl
 tinybert=ms-marco-TinyBERT-L-2-v2.zip
@@ -124,12 +135,12 @@ fi
 echo "llama.cpp b6800 loaded $cpu_backend ($cpu_sha), 1 inference thread, seed 42."
 
 python3 - "$scratch_dir" "$minilm_revision" "$spacy_sha" "$graph_sha" "$tokenizer_sha" \
-    "$tinybert_sha" "$qwen_sha" "$llama_sha" "$cpu_backend" "$cpu_sha" "$port" "$qwen_revision" <<'PY'
+    "$tinybert_sha" "$qwen_sha" "$llama_sha" "$cpu_backend" "$cpu_sha" "$port" "$qwen_revision" "$qemu_deb_sha" "$qemu_sha" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-scratch, revision, spacy, graph, tokenizer, tinybert, qwen, llama, kernel, kernel_sha, port, qwen_revision = sys.argv[1:]
+scratch, revision, spacy, graph, tokenizer, tinybert, qwen, llama, kernel, kernel_sha, port, qwen_revision, qemu_deb, qemu_sha = sys.argv[1:]
 store = Path(scratch)
 artifacts = store / "artifacts"
 
@@ -146,6 +157,8 @@ save("generation.json", {"profiles": {"qwen": {"kind": "openai-compatible", "mod
      "revision": qwen_revision, "base_url": f"http://127.0.0.1:{port}/v1", "timeout_seconds": 120.0}}})
 save("models.json", {
     "spacy_sha256": spacy, "minilm_graph_sha256": graph, "minilm_tokenizer_sha256": tokenizer,
+    "tinybert_qemu_package_sha256": qemu_deb, "tinybert_qemu_sha256": qemu_sha,
+    "tinybert_cpu": "Haswell-v1",
     "tinybert_sha256": tinybert, "qwen_weights_sha256": qwen, "llama_binary_archive_sha256": llama,
     "llama_cpu_kernel": kernel, "llama_cpu_kernel_sha256": kernel_sha,
     "llama_release": "b6800", "context_tokens": 4096, "threads": 1, "seed": 42,
@@ -155,6 +168,7 @@ PY
 {
     printf 'export ATLAS_EMBEDDING_PROFILES_FILE=%q\n' "$scratch_dir/embeddings.json"
     printf 'export ATLAS_GENERATION_PROFILES_FILE=%q\n' "$scratch_dir/generation.json"
+    printf 'export ATLAS_BENCHMARK_TINYBERT_QEMU=%q\n' "$qemu"
     printf 'export ATLAS_RERANKER_MODEL_FILE=%q\n' "$model_dir/$tinybert"
     printf 'export ATLAS_BENCHMARK_MODEL_MANIFEST=%q\n' "$scratch_dir/models.json"
     printf 'export ATLAS_BENCHMARK_SERVER_PID=%q\n' "$server_pid"

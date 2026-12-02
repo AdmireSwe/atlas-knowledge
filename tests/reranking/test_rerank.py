@@ -186,3 +186,21 @@ def test_x64_precision_is_bound_to_the_worker_and_model_identity(
     monkeypatch.setenv("ATLAS_RERANKER_X64_QUANT_PRECISION", "invalid")
     with pytest.raises(ProviderUnavailable):
         get_reranker("tinybert")
+
+
+def test_benchmark_emulator_is_pinned_before_execution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from atlas_knowledge.infrastructure import reranking
+
+    emulator = tmp_path / "emulator"
+    emulator.write_bytes(b"fixture")
+    monkeypatch.setattr(reranking, "version", lambda _: "fixture")
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    monkeypatch.setenv("ATLAS_RERANKER_MODEL_FILE", str(tmp_path / "model.zip"))
+    monkeypatch.setenv("ATLAS_RERANKER_X64_QUANT_PRECISION", "1")
+    monkeypatch.setenv("ATLAS_BENCHMARK_TINYBERT_QEMU", str(emulator))
+    encoder = get_reranker("tinybert")
+    assert "/qemu-7.2.22-Haswell-v1/" in encoder.identity.provider
+    with pytest.raises(ProviderUnavailable, match="differs from its pin"):
+        encoder.score("fixture", ("fixture passage",))
