@@ -9,7 +9,8 @@ def document(number: int) -> tuple[str, bytes]:
     name = f"register-{number:03d}"
     if number == 0:
         paragraphs = [
-            "Question: At what time does the reading room close? Answer: The reading room closes at 18:30."
+            "Question: At what time does the reading room close? "
+            "Answer: The reading room closes at 18:30."
         ]
     else:
         stations = ("orchard", "quarry", "meadow", "harbor", "summit", "valley", "canyon", "grove")
