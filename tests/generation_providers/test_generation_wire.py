@@ -520,3 +520,53 @@ def test_connected_peer_must_match_locality_policy(hostname: str, scheme: str, p
 
     with pytest.raises(ValueError):
         _check_peer(hostname, scheme, peer)
+
+
+@pytest.mark.parametrize("kind", ["openai-compatible", "ollama"])
+@pytest.mark.parametrize("change", ["endpoint", "remove", "model", "credential"])
+def test_generation_rechecks_alias_after_connect_and_inventory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, change: str
+) -> None:
+    inventory = Reply({"models": [{"name": "named-model", "digest": DIGEST}]})
+    with wire([inventory]) as (old, calls), wire([]) as (new, other_calls):
+        endpoints = tmp_path / "endpoints.json"
+        endpoints.write_text(
+            json.dumps(
+                {
+                    "endpoints": [
+                        {"base_url": base, "api_key_env": key}
+                        for base in (old, new)
+                        for key in ("MODEL_KEY", "NEXT_KEY")
+                    ]
+                }
+            )
+        )
+        monkeypatch.setenv("ATLAS_PROVIDER_ENDPOINTS_FILE", str(endpoints))
+        monkeypatch.setenv("MODEL_KEY", "fixture-secret")
+        monkeypatch.setenv("NEXT_KEY", "changed-fixture-secret")
+        provider = configure(tmp_path, monkeypatch, kind, old, api_key_env="MODEL_KEY")
+
+        def update_policy() -> None:
+            if kind == "ollama" and not calls:
+                return  # The first authorized inventory request completes before remapping.
+            config = tmp_path / "generation.json"
+            data = json.loads(config.read_bytes())
+            profile = data["profiles"]["fixture"]
+            if change == "remove":
+                del data["profiles"]["fixture"]
+            else:
+                key, value = {
+                    "endpoint": ("base_url", new),
+                    "model": ("model", "other-model"),
+                    "credential": ("api_key_env", "NEXT_KEY"),
+                }[change]
+                profile[key] = value
+            config.write_text(json.dumps(data))
+
+        with pytest.raises(ProviderUnavailable) as error:
+            provider.generate(SYSTEM, QUESTION, SETTINGS, before_send=update_policy)
+        assert [c.path for c in calls] == (["/api/tags"] if kind == "ollama" else [])
+        assert not other_calls
+        assert all(
+            value not in str(error.value) for value in (old, new, "fixture-secret", QUESTION)
+        )

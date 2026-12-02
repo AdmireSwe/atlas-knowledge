@@ -52,6 +52,7 @@ class RemoteGenerator:
     base_url: str
     api_key_env: str | None
     timeout_seconds: float
+    check_profile: Callable[[], None] | None = None
 
     def _request(
         self,
@@ -70,6 +71,7 @@ class RemoteGenerator:
             max_request=MAX_REQUEST_BYTES,
             max_response=MAX_RESPONSE_BYTES,
             before_send=before_send,
+            check_profile=self.check_profile,
         )
 
     def generate(

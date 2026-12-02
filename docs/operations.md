@@ -43,7 +43,7 @@ uv run --locked python -m atlas_knowledge.credentials --policy "$ATLAS_STATE_DIR
     revoke --digest "$NEW_DIGEST"
 ```
 
-Keep `config/access.json` readable by the API UID after replacement. Add `--expires-at` with a timezone-aware timestamp when issuing time-limited access. An operator can add an explicit provider policy to each grant, for example `"providers":{"embedding":["embed"],"generation":["answer"],"reranking":["tinybert"]}`. Source text and request parameters cannot select endpoints or expand those lists.
+Keep `config/access.json` readable by the API UID after replacement. Add `--expires-at` with a timezone-aware timestamp when issuing time-limited access. An operator can add an explicit provider policy to each grant, for example `"providers":{"embedding":["embed"],"generation":["answer"],"reranking":["tinybert"]}`. Source text and request parameters cannot select endpoints or expand those lists. Every remote transfer rechecks the selected embedding or generation profile, including transfers following Ollama inventory checks. Removing or changing the alias stops an in-flight call at its next transfer boundary with HTTP 503. A new request resolves the current profile.
 
 Embedding and generation have separate configuration files. Example for an operator-selected HTTPS embedding endpoint and loopback Ollama generation (replace endpoint, model, dimension and revision placeholders with actual values):
 

@@ -26,6 +26,7 @@ class RemoteEmbeddings:
     base_url: str
     api_key_env: str | None
     before_send: Callable[[], None] | None = None
+    check_profile: Callable[[], None] | None = None
 
     def _request(
         self, route: str, body: dict[str, object] | None = None, *, deadline: float
@@ -38,6 +39,7 @@ class RemoteEmbeddings:
                 api_key_env=self.api_key_env,
                 deadline=deadline,
                 before_send=self.before_send,
+                check_profile=self.check_profile,
                 max_response=MAX_RESPONSE_BYTES,
                 max_request=8 * 1024 * 1024,
             )

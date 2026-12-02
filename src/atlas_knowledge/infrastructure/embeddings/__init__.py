@@ -2,10 +2,11 @@
 
 import hashlib
 import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from atlas_knowledge.application.retrieval import EmbeddingProvider, EmbeddingUnavailable
 from atlas_knowledge.domain.retrieval import EmbeddingSpace
@@ -48,20 +49,38 @@ class _Configuration(BaseModel):
     ]
 
 
-def get_provider(alias: str) -> EmbeddingProvider:
-    file = os.environ.get("ATLAS_EMBEDDING_PROFILES_FILE")
-    if not file:
+def _configured_profile(alias: str) -> _Remote | _Local | _MiniLM:
+    path = os.getenv("ATLAS_EMBEDDING_PROFILES_FILE")
+    if not path:
         raise EmbeddingUnavailable("Embedding profiles are not configured.")
     try:
-        config = _Configuration.model_validate_json(read_configuration(file))
-        profile = config.profiles.get(alias)
-        if profile is None:
-            raise EmbeddingUnavailable("The requested embedding profile is unavailable.")
-        return _resolve(profile)
-    except (OSError, ValidationError, ValueError) as error:
+        config = _Configuration.model_validate_json(read_configuration(path))
+    except (OSError, ValueError):
         raise EmbeddingUnavailable(
             "Embedding profile configuration is invalid or unreadable."
-        ) from error
+        ) from None
+    profile = config.profiles.get(alias)
+    if profile is None:
+        raise EmbeddingUnavailable("The requested embedding profile is unavailable.")
+    return profile
+
+
+def get_provider(alias: str) -> EmbeddingProvider:
+    profile = _configured_profile(alias)
+    try:
+        provider = _resolve(profile)
+    except (OSError, ValueError):
+        raise EmbeddingUnavailable(
+            "Embedding profile configuration is invalid or unreadable."
+        ) from None
+    if not isinstance(provider, RemoteEmbeddings):
+        return provider
+
+    def check_profile() -> None:
+        if _configured_profile(alias) != profile:
+            raise EmbeddingUnavailable("The selected embedding profile changed before dispatch.")
+
+    return replace(provider, check_profile=check_profile)
 
 
 def _resolve(profile: _Remote | _Local | _MiniLM) -> EmbeddingProvider:

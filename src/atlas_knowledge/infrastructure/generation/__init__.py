@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from dataclasses import replace
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -30,23 +31,39 @@ class _Configuration(BaseModel):
     ]
 
 
-def get_generator(alias: str) -> Generator:
-    path = os.environ.get("ATLAS_GENERATION_PROFILES_FILE")
+def _configured_profile(alias: str) -> _Profile:
+    path = os.getenv("ATLAS_GENERATION_PROFILES_FILE")
     if not path:
         raise ProviderUnavailable("Generation profiles are not configured.")
     try:
         config = _Configuration.model_validate_json(read_configuration(path))
-        profile = config.profiles.get(alias)
-        if profile is None:
-            raise ProviderUnavailable("The requested generation profile is unavailable.")
-        return _resolve(profile)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError):
         raise ProviderUnavailable(
             "Generation profile configuration is invalid or unreadable."
-        ) from error
+        ) from None
+    profile = config.profiles.get(alias)
+    if profile is None:
+        raise ProviderUnavailable("The requested generation profile is unavailable.")
+    return profile
 
 
-def _resolve(profile: _Profile) -> Generator:
+def get_generator(alias: str) -> Generator:
+    profile = _configured_profile(alias)
+    try:
+        provider = _resolve(profile)
+    except (OSError, ValueError):
+        raise ProviderUnavailable(
+            "Generation profile configuration is invalid or unreadable."
+        ) from None
+
+    def check_profile() -> None:
+        if _configured_profile(alias) != profile:
+            raise ProviderUnavailable("The selected generation profile changed before dispatch.")
+
+    return replace(provider, check_profile=check_profile)
+
+
+def _resolve(profile: _Profile) -> RemoteGenerator:
     base_url = permitted_endpoint(profile.base_url, profile.api_key_env)
     if any(
         not value.strip() or any(ord(char) < 32 for char in value)

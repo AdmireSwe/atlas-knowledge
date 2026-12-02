@@ -213,6 +213,7 @@ def request_json(
     max_response: int,
     max_request: int,
     before_send: Callable[[], None] | None = None,
+    check_profile: Callable[[], None] | None = None,
 ) -> dict[str, object]:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
@@ -253,6 +254,10 @@ def request_json(
         # Authorization failures propagate to the caller with their original type and status.
         if before_send is not None:
             before_send()
+        # A grant names a capability-specific alias. Its global destination may still be
+        # permitted for another alias after an operator withdraws or remaps this one.
+        if check_profile is not None:
+            check_profile()
         try:
             permitted_endpoint(base_url, api_key_env)
             _check_peer(url.hostname or "", url.scheme, transport.getpeername()[0])
