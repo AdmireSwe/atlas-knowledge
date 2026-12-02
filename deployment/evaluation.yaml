@@ -1,0 +1,10 @@
+# Apply only while a trusted operator on this host uses the M4 evaluation CLI.
+services:
+  db:
+    ports:
+      - target: 5432
+        published: "${ATLAS_EVAL_DB_PORT:-0}"
+        host_ip: 127.0.0.1
+    networks: [storage, evaluator]
+networks:
+  evaluator: {}
