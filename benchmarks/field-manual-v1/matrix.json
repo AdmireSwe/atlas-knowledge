@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "dataset_digest": "b3f309c09efc2ce6f301af3a67c026a9078422c489c1b728d997134b15ad6a85",
+  "k": 3,
+  "depth": 8,
+  "rrf_k": 60,
+  "max_passages": 3,
+  "max_context_chars": 1200,
+  "max_output_tokens": 200,
+  "generator": "qwen",
+  "chunkers": {
+    "fixed400": {"strategy": "fixed", "size": 400, "overlap": 40},
+    "word180": {"strategy": "word", "size": 180, "overlap": 20}
+  },
+  "variants": [
+    {"name":"lexical","method":"lexical","chunking":"fixed400"},
+    {"name":"semantic-static","method":"semantic","chunking":"fixed400","embedding":"spacy"},
+    {"name":"hybrid-static","method":"hybrid","chunking":"fixed400","embedding":"spacy"},
+    {"name":"reranked-static","method":"hybrid_rerank","chunking":"fixed400","embedding":"spacy","reranker":"tinybert"},
+    {"name":"semantic-minilm","method":"semantic","chunking":"fixed400","embedding":"minilm"},
+    {"name":"hybrid-short","method":"hybrid","chunking":"word180","embedding":"spacy"}
+  ]
+}

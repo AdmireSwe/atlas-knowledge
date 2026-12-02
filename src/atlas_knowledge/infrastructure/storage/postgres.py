@@ -28,7 +28,7 @@ from atlas_knowledge.domain.documents import (
 from .connection import transaction
 
 
-def _load(
+def read_publication(
     conn: Connection[TupleRow], scope: Scope, source_key: str, revision: int | None
 ) -> IndexSnapshot:
     # Resolve the current pointer once. Later statements read the same immutable representation
@@ -137,7 +137,7 @@ class PostgresIndexStore:
     def read(self, scope: Scope, source_key: str, revision: int | None = None) -> IndexSnapshot:
         try:
             with transaction(self._dsn) as conn:
-                return _load(conn, scope, source_key, revision)
+                return read_publication(conn, scope, source_key, revision)
         except psycopg.Error as error:
             raise StorageUnavailable("The index could not be read.") from error
 
@@ -187,7 +187,7 @@ class PostgresIndexStore:
                         (document_id, active_revision),
                     ).fetchone()
                     if current == (digest, profile.fingerprint):
-                        return _load(conn, scope, source_key, active_revision)
+                        return read_publication(conn, scope, source_key, active_revision)
                 if (active_revision or 0) != expected_revision:
                     raise RevisionConflict(
                         "The source changed. Read the current revision and retry."
@@ -205,6 +205,6 @@ class PostgresIndexStore:
                     "UPDATE atlas_document SET active_revision = %s WHERE id = %s",
                     (revision, document_id),
                 )
-                return _load(conn, scope, source_key, revision)
+                return read_publication(conn, scope, source_key, revision)
         except psycopg.Error as error:
             raise StorageUnavailable("The index could not be published.") from error

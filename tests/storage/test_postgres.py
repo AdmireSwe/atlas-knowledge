@@ -274,7 +274,7 @@ def test_two_connections_can_initialize_a_fresh_schema(dsn: str) -> None:
         with psycopg.connect(isolated) as conn:
             assert conn.execute(
                 "SELECT version FROM atlas_schema_migration ORDER BY version"
-            ).fetchall() == [(1,), (2,), (3,)]
+            ).fetchall() == [(1,), (2,), (3,), (4,)]
     finally:
         with psycopg.connect(dsn) as conn:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))

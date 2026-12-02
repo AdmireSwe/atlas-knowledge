@@ -100,6 +100,7 @@ def test_invalid_inference_requests_are_rejected(
 ) -> None:
     response = http.post(route, json={**QUERY, **options})
     assert response.status_code == 422
+    assert response.headers["X-Atlas-Pre-Inference-Rejection"] == "1"
 
 
 @pytest.mark.parametrize("route", [ANSWER, RERANK])
@@ -107,6 +108,7 @@ def test_bounded_streaming_body_on_both_routes(http: TestClient, route: str) -> 
     data = iter([b" " * (512 * 1024), b" " * (512 * 1024), b"{}"])
     response = http.post(route, content=data, headers={"Content-Type": "application/json"})
     assert response.status_code == 413
+    assert response.headers["X-Atlas-Pre-Inference-Rejection"] == "1"
 
 
 @pytest.mark.parametrize(
@@ -133,6 +135,7 @@ def test_provider_errors_are_distinct_and_redacted(
     assert response.status_code == status
     assert response.json()["code"] == code
     assert response.headers["Cache-Control"] == "no-store"
+    assert "X-Atlas-Pre-Inference-Rejection" not in response.headers
     assert "private-document" not in response.text
 
 
@@ -146,3 +149,4 @@ def test_capacity_is_shared_between_both_routes(
             response = http.post(route, json={**QUERY, profile: "busy"})
             assert response.status_code == 429
             assert response.headers["Retry-After"] == "1"
+            assert response.headers["X-Atlas-Pre-Inference-Rejection"] == "1"

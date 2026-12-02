@@ -37,9 +37,15 @@ def normalized_vector(values: object, dimensions: int) -> Vector:
     return tuple(float(_FLOAT32.unpack(_FLOAT32.pack(value / norm))[0]) for value in components)
 
 
-def validated_embed(
+def input_token_count(value: object) -> int | None:
+    if value is not None and (type(value) is not int or value < 0):
+        raise EmbeddingUnavailable("Embedding provider returned an invalid input token count.")
+    return value
+
+
+def validated_embedding_batch(
     provider: EmbeddingProvider, texts: Sequence[str], *, purpose: Literal["query", "document"]
-) -> tuple[Vector, ...]:
+) -> EmbeddingBatch:
     if isinstance(texts, str) or not 1 <= len(texts) <= MAX_BATCH_SIZE:
         raise EmbeddingUnavailable("Embedding batch size exceeds supported bounds.")
     inputs = tuple(texts)
@@ -58,4 +64,14 @@ def validated_embed(
         raise EmbeddingUnavailable("Provider returned a different embedding space.")
     if not isinstance(batch.vectors, tuple) or len(batch.vectors) != len(inputs):
         raise EmbeddingUnavailable("Provider returned an unexpected number of embeddings.")
-    return tuple(normalized_vector(vector, space.dimensions) for vector in batch.vectors)
+    return EmbeddingBatch(
+        space,
+        tuple(normalized_vector(vector, space.dimensions) for vector in batch.vectors),
+        input_token_count(batch.input_tokens),
+    )
+
+
+def validated_embed(
+    provider: EmbeddingProvider, texts: Sequence[str], *, purpose: Literal["query", "document"]
+) -> tuple[Vector, ...]:
+    return validated_embedding_batch(provider, texts, purpose=purpose).vectors

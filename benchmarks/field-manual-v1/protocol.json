@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "study": "Field manual comparison, revision 1",
+  "split": "held_out",
+  "primary_retrieval_metric": "ndcg_at_k",
+  "cutoffs": "Score the first three distinct document versions in the recorded eight-chunk list.",
+  "order": "One sequential pass in the recorded variant and question order. No warm-up queries or development tuning.",
+  "reproduction": "Repeat from the identical public PostgreSQL index in a new container. Recompute every query and generation. Compare all cells, report divergences and retain timings separately.",
+  "indexing": "Report cold build and restored-index reuse separately. Database startup and model provisioning are outside query timings.",
+  "inference": "Serve Qwen2.5 0.5B Instruct F16 through llama.cpp b6800 for all methods with temperature zero and the ATLAS grounded prompt. Measure static and MiniLM embeddings and TinyBERT reranking on CPU.",
+  "assessment": "Blind two independent AI reviewers to variant and model. Label every distinct successful factual claim against its supplied passages and each cited quotation. Preserve incomplete judgments and all provider failures. No automated judge score is treated as ground truth.",
+  "scope": "Development engineering corpus of original fictional procedures. No humans verified the relevance grades. Held-out families and queries are reserved for this frozen comparison."
+}

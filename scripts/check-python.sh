@@ -8,6 +8,11 @@ uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked mypy
 uv run --locked python scripts/check-evaluation.py
+study=benchmarks/results/field-manual-v1
+(cd "$study" && sha256sum --strict --check public-index.sha256)
+uv run --locked python scripts/verify-benchmark.py "$study/evidence.json.gz" \
+    --dataset benchmarks/field-manual-v1 --repeat "$study/reproduction.json.gz" \
+    --require-identical --summary "$study/summary.json" --review-file "$study/blind-review.json"
 # The database gate runs these two suites against a migrated, disposable PostgreSQL instance.
 uv run --locked python scripts/check-required-tests.py --ignore=tests/storage --ignore=tests/integration
 

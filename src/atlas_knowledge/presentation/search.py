@@ -100,6 +100,8 @@ class BuildResponse(BaseModel):
     embedding_space: SpaceResponse
     chunk_count: int
     reused: bool
+    embedding_tokens: int | None = Field(default=None, ge=0, strict=True)
+    inferred_chunks: int | None = Field(default=None, ge=0, strict=True)
 
 
 class ChunkLocator(BaseModel):
@@ -174,6 +176,7 @@ class SearchResponse(BaseModel):
     configuration: SearchConfiguration
     inputs: RankedInputs
     hits: list[SearchHit]
+    embedding_tokens: int | None = Field(default=None, ge=0, strict=True)
 
 
 def scoring_methods(strategy: Strategy) -> dict[str, dict[str, str]]:
@@ -237,6 +240,7 @@ def encode_search(result: SearchResult, query: str, alias: str | None) -> Search
         configuration=config,
         inputs=RankedInputs(lexical=ranked(result.lexical), semantic=ranked(result.semantic)),
         hits=hits,
+        embedding_tokens=result.embedding_tokens,
     )
 
 
@@ -256,6 +260,7 @@ def database_url() -> str:
 
 
 MAX_REQUEST_BYTES = 1024 * 1024
+PRE_INFERENCE_REJECTION_HEADER = "X-Atlas-Pre-Inference-Rejection"
 build_slots = BoundedSemaphore(2)
 
 
@@ -275,7 +280,11 @@ class RetrievalRoute(APIRoute):
                 if length < 0:
                     raise HTTPException(400, "Invalid Content-Length.")
                 if length > MAX_REQUEST_BYTES:
-                    raise HTTPException(413, "Retrieval request exceeds the byte limit.")
+                    raise HTTPException(
+                        413,
+                        "Retrieval request exceeds the byte limit.",
+                        headers={PRE_INFERENCE_REJECTION_HEADER: "1"},
+                    )
             size = 0
             deadline = asyncio.get_running_loop().time() + 30
 
@@ -288,7 +297,11 @@ class RetrievalRoute(APIRoute):
                     raise HTTPException(408, "Retrieval request body timed out.") from None
                 size += len(message.get("body", b""))
                 if size > MAX_REQUEST_BYTES:
-                    raise HTTPException(413, "Retrieval request exceeds the byte limit.")
+                    raise HTTPException(
+                        413,
+                        "Retrieval request exceeds the byte limit.",
+                        headers={PRE_INFERENCE_REJECTION_HEADER: "1"},
+                    )
                 return message
 
             try:
@@ -303,7 +316,7 @@ class RetrievalRoute(APIRoute):
                     json.dumps({"detail": errors}),
                     status_code=422,
                     media_type="application/json",
-                    headers={"Cache-Control": "no-store"},
+                    headers={"Cache-Control": "no-store", PRE_INFERENCE_REJECTION_HEADER: "1"},
                 )
 
         return handle
@@ -409,4 +422,6 @@ def index_embeddings(
         embedding_space=SpaceResponse.model_validate(result.space),
         chunk_count=result.chunk_count,
         reused=result.reused,
+        embedding_tokens=result.embedding_tokens,
+        inferred_chunks=result.inferred_chunks,
     )

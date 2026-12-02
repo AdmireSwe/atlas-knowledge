@@ -54,6 +54,7 @@ class EmbeddingSpace:
 class EmbeddingBatch:
     space: EmbeddingSpace
     vectors: tuple[Vector, ...]
+    input_tokens: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

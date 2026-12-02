@@ -2,7 +2,22 @@
 
 ATLAS Knowledge is an open-source retrieval-augmented generation (RAG) platform in development. Its goal is to let teams index their own documents, retrieve evidence within a workspace’s access rules, and evaluate how retrieval decisions affect answers and citations.
 
-**Current status — M3 reranking and grounded generation.** The versioned API ingests documents, searches authorized chunks, reranks candidates with a local cross-encoder, and generates claim-level answers with resolvable quotations. The browser provides a development status page. [Milestones](specs/roadmap.md)
+**Current status — M4 evaluation and benchmarking.** ATLAS can compare retrieval and grounded answers across frozen datasets, embedding models and chunking configurations using its versioned API. An authorized result retains per-query evidence and independent support assessments. [Running evaluations](docs/evaluation/running.md) · [Milestones](specs/roadmap.md)
+
+## Measured retrieval and answer quality
+
+Field Manual has 36 synthetic documents and 18 questions. All six methods ran on the same 24 held-out documents and 12 questions. The retrieval metrics below average the 11 answerable questions. MiniLM found every directly relevant document in its top three. The keyword search returned no matches for the full questions, so fusion preserved the static-vector ordering.
+
+| Retrieval and chunking | Recall@3 | Precision@3 | MRR@3 | nDCG@3 |
+| --- | ---: | ---: | ---: | ---: |
+| Keyword, fixed 400 | 0.000 | 0.000 | 0.000 | 0.000 |
+| Static vectors, fixed 400 | 0.727 | 0.333 | 0.636 | 0.675 |
+| Hybrid with static vectors, fixed 400 | 0.727 | 0.333 | 0.636 | 0.675 |
+| Hybrid with static vectors and TinyBERT, fixed 400 | 0.818 | 0.364 | 0.773 | 0.794 |
+| MiniLM, fixed 400 | 1.000 | 0.455 | 0.955 | 0.978 |
+| Hybrid with static vectors, word-aware 180 | 0.727 | 0.333 | 0.561 | 0.620 |
+
+The CPU-served Qwen2.5 0.5B generator produced 55 claim-and-citation occurrences across 72 attempts. Two independent AI reviewers from the same model family graded 42 distinct blinded cases. No human verified these judgments. Of MiniLM’s 12 answers, 6 had a supporting citation. The fresh runner reproduced all rankings and answer outcomes, including five invalid model outputs. The report identifies the failed queries and shows where retrieval and generation diverged. [Benchmark report](benchmarks/results/field-manual-v1/report.md) · [Machine-readable results](benchmarks/results/field-manual-v1/summary.json) · [Cold-trial evidence](benchmarks/results/field-manual-v1/evidence.json.gz) · [Restored-trial evidence](benchmarks/results/field-manual-v1/reproduction.json.gz) · [Blind ballots and adjudication](benchmarks/results/field-manual-v1/blind-review.json) · [Reproduction instructions](docs/evaluation/running.md)
 
 ## Run the API and web client
 

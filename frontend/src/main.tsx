@@ -27,7 +27,7 @@ function App() {
     <>
       <header className="masthead">
         <span className="brand"><strong>ATLAS</strong> Knowledge</span>
-        <span className="milestone">M3 · Reranking and grounded generation</span>
+        <span className="milestone">M4 · Evaluation and benchmarking</span>
       </header>
       <main>
         <h1>Development environment</h1>

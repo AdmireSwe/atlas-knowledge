@@ -4,6 +4,7 @@ import hashlib
 import os
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from threading import Barrier
 from typing import Literal
 from uuid import UUID, uuid4
@@ -178,13 +179,38 @@ def test_same_revision_concurrent_builders(dsn: str) -> None:
         barrier.wait()
 
     def build() -> bool:
-        return build_index(
+        result = build_index(
             dsn, scope, "atlas", 1, DirectionFixture(on_call=wait_for_peer), permit
-        ).reused
+        )
+        assert result.inferred_chunks == 2 and result.embedding_tokens is None
+        return result.reused
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs = [pool.submit(build) for _ in range(2)]
         assert sorted(job.result() for job in jobs) == [False, True]
+
+
+@pytest.mark.parametrize("short_batch_tokens", [None, 0, 7])
+def test_embedding_input_meter_covers_every_inferred_batch(
+    dsn: str, short_batch_tokens: int | None
+) -> None:
+    class Metered(DirectionFixture):
+        def embed(
+            self, texts: Sequence[str], *, purpose: Literal["query", "document"]
+        ) -> EmbeddingBatch:
+            batch = super().embed(texts, purpose=purpose)
+            return replace(batch, input_tokens=100 if len(texts) == 32 else short_batch_tokens)
+
+    scope = Scope(uuid4().hex, "metering")
+    publish(dsn, scope, "map", ("east",) * 33)
+    provider = Metered()
+    result = build_index(dsn, scope, "map", 1, provider, permit)
+    assert result.inferred_chunks == 33 and not result.reused
+    expected = None if short_batch_tokens is None else 100 + short_batch_tokens
+    assert result.embedding_tokens == expected
+    reused = build_index(dsn, scope, "map", 1, provider, permit)
+    assert reused.reused and (reused.inferred_chunks, reused.embedding_tokens) == (0, 0)
+    assert [len(call) for call in provider.calls] == [32, 1]
 
 
 def test_partial_repair_and_database_integrity(dsn: str) -> None:
@@ -224,6 +250,7 @@ def test_partial_repair_and_database_integrity(dsn: str) -> None:
             semantic(conn, allowed(scope, "map"), {}, provider.space, (1.0, 0.0), 1)
     result = build_index(dsn, scope, "map", 1, provider, permit)
     assert result.chunk_count == 2 and not result.reused
+    assert result.inferred_chunks == 1
     assert provider.calls == [("north",)]
     with psycopg.connect(dsn) as conn:
         assert [

@@ -30,6 +30,8 @@ from atlas_knowledge.application.retrieval import EmbeddingUnavailable, Incomple
 from atlas_knowledge.domain.chunking import ChunkLimitExceeded
 from atlas_knowledge.presentation.answers import router as answer_router
 from atlas_knowledge.presentation.documents import router as document_router
+from atlas_knowledge.presentation.evaluations import router as evaluation_router
+from atlas_knowledge.presentation.search import SpaceResponse
 from atlas_knowledge.presentation.search import router as search_router
 
 app = FastAPI(title="ATLAS Knowledge", version=version("atlas-knowledge"))
@@ -54,7 +56,12 @@ def api_error(
             "code": code,
         }
         if isinstance(error, InferenceError) and error.trace is not None:
-            body["trace"] = asdict(error.trace)
+            trace = asdict(error.trace)
+            if error.trace.embedding_space is not None:
+                trace["embedding_space"] = SpaceResponse.model_validate(
+                    error.trace.embedding_space
+                ).model_dump()
+            body["trace"] = trace
         return JSONResponse(
             body,
             status_code=status,
@@ -91,3 +98,4 @@ for inference_error, status, code, message in (
 app.include_router(document_router)
 app.include_router(search_router)
 app.include_router(answer_router)
+app.include_router(evaluation_router)
