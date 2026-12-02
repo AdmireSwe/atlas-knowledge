@@ -42,7 +42,9 @@ ATLAS_PERF_ADMIN_DSN="postgresql://atlas:${ATLAS_DB_PASSWORD}@${address}/atlas"
 ATLAS_DATABASE_URL="postgresql://atlas_api:$(< "$scratch/secrets/api_db_password")@${address}/atlas"
 export ATLAS_DATABASE_URL ATLAS_PERF_ADMIN_DSN
 unset ATLAS_DB_PASSWORD
-uv build --wheel --out-dir "$scratch/wheels"
+export SOURCE_DATE_EPOCH
+SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+uv build --out-dir "$scratch/wheels"
 uv export --locked --no-dev --no-emit-project --extra local-embeddings --extra reranking \
   --output-file "$scratch/runtime.txt" > /dev/null
 uv venv --python 3.12 "$scratch/install"

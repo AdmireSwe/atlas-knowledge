@@ -16,7 +16,7 @@ sha256sum SHA256SUMS
 sha256sum --check SHA256SUMS
 ```
 
-Compare the digest printed by the first command with the digest supplied by the reviewed CI run or release record. The second verifies the downloaded files against that manifest. Use an empty directory for each candidate. The release guide describes the asset inventory, SBOM, source build and approval procedure. [Release guide](release.md)
+Compare the digest of `SHA256SUMS` with the digest supplied by the reviewed CI run or release record. The `--check` command verifies the downloaded files against that manifest. Use an empty directory for each candidate. The release guide describes the asset inventory, SBOM, source build and approval procedure. [Release guide](release.md)
 
 ## Install the client and start the service
 
@@ -86,15 +86,21 @@ print(document.sections[hit.section_ordinal].text[hit.start : hit.end])
 
 Lexical search is ready at startup. Semantic search needs an operator-provisioned embedding profile, a matching grant and an index for each eligible current publication. Cited answers need a generation profile. The runbook covers local Ollama and OpenAI-compatible endpoints, allowlists, credentials and model identities. The development examples show pinned local pretrained retrieval, reranking and generation. [Operator model setup](operations.md#identities-and-model-configuration) · [Pretrained retrieval](../examples/local_retrieval.py) · [Pretrained reranking](../examples/local_reranking.py) · [Pretrained generation](../examples/local_generation.py)
 
-Once the operator has configured and granted a generation profile, use its alias as `ATLAS_GENERATION_PROFILE`. This query retains the literal search term so the standard lexical retriever can select the periodicals passage. For a response containing a cited claim, the second command resolves its recorded quotation through the historical source route.
+After the operator grants both profiles, set `ATLAS_EMBEDDING_PROFILE` and `ATLAS_GENERATION_PROFILE` to their configured aliases. On the freshly published collection, build vectors for each revision and ask a natural-language question. For an answer containing a cited claim, the last command resolves its recorded quotation through the historical source route.
 
 ```bash
-atlas --json ask 'binder' --workspace example --collection manuals \
+for source in hold-shelf pickup-desk periodicals; do
+  atlas index --workspace example --collection manuals --source "$source" \
+    --embedding-profile "$ATLAS_EMBEDDING_PROFILE" --expected-revision 1
+done
+atlas --json ask 'How many issues must accumulate before a serial goes for binding?' \
+  --workspace example --collection manuals --strategy hybrid \
+  --embedding-profile "$ATLAS_EMBEDDING_PROFILE" \
   --generation-profile "$ATLAS_GENERATION_PROFILE" > answer.json
 atlas citation answer.json
 ```
 
-A model can abstain with insufficient evidence. The server verifies the quotation’s provenance. Factual support still needs review. `atlas evaluations list --workspace example` reads permitted runs. Running a labelled evaluation requires a trusted operator environment with a database login, model grants and a frozen dataset. The CLI and SDK guides cover launch parameters and error handling. [CLI reference](cli.md) · [SDK reference](sdk.md) · [Evaluation reproduction](evaluation/running.md)
+A model can abstain with insufficient evidence. The server verifies the quotation’s provenance. Factual support still needs review. `atlas evaluations list --workspace example` reads permitted runs. Launching a labelled evaluation requires a trusted operator, a dedicated `eval-` workspace, the exact split’s source and model grants, a database login and a frozen dataset. The CLI and SDK guides cover launch parameters and error handling. [CLI reference](cli.md) · [SDK reference](sdk.md) · [Evaluation reproduction](evaluation/running.md)
 
 ## Stop the demo
 

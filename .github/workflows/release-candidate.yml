@@ -29,6 +29,16 @@ jobs:
       - run: python -m pip install uv==0.13.9
       - name: Build committed source, distributions, frontend, images and inventories
         run: ./scripts/build-release.sh "$RUNNER_TEMP/candidate"
+      - name: Record public artifact and image identities
+        run: |
+          cd "$RUNNER_TEMP/candidate"
+          {
+            echo '## Candidate checksums and image identities'
+            echo '```text'
+            sha256sum SHA256SUMS RELEASE.json
+            cat RELEASE.json
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install both distributions in independent environments and load images
         run: ./scripts/check-release.sh "$RUNNER_TEMP/candidate"
       - name: Scan the delivered runtime images and locked dependencies

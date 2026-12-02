@@ -4,7 +4,7 @@ The candidate supports CPython 3.12 and Linux/amd64 production images. The defau
 
 ## Obtain the reviewed candidate
 
-Find the **Release candidate** workflow run for the full commit SHA shown in the pull request. The small `atlas-identities-and-interop-SHA` artifact contains the manifest, inventories and interoperability evidence. The larger `atlas-knowledge-0.1.0-linux-amd64-SHA` artifact contains the installable files. Workflow artifacts are retained for 30 days. Download before expiry. Record the authenticated Actions artifact digest and compare the checksum-file digest with the release review.
+Find the **Release candidate** workflow run for the full commit SHA shown in the pull request. The small `atlas-identities-and-interop-SHA` artifact contains the manifest, inventories and interoperability evidence. The larger `atlas-knowledge-0.1.0-linux-amd64-SHA` artifact contains the installable files. Workflow artifacts are retained for 30 days. Download before expiry. Record the authenticated Actions artifact digest. The job summary publishes the SHA-256 digests of the manifest and checksum file for comparison with the downloaded files.
 
 ```bash
 revision=FULL_40_CHARACTER_CANDIDATE_SHA
@@ -79,3 +79,26 @@ The release workflow installs the wheel and sdist separately outside the checkou
 5. Python-index and container-registry publication each require explicit authorization for the target account. A transfer uses the already reviewed wheel/sdist or images, records the destination digests, and verifies a fresh installation from that destination.
 
 The workflow has read-only repository permissions and writes candidate artifacts to its own Actions run. Tagging, GitHub release publication and registry uploads are maintainer actions.
+
+After both approvals, run these commands from a checkout with the reviewed files in `$asset_dir` and the approved full SHA in `$revision`. The reachability check assumes the protected merge has completed. Set `$review_dir` to a separate directory containing the downloaded final performance, advisory and interoperability evidence as three distinctly named ZIP files.
+
+```bash
+set -euo pipefail
+git fetch origin main
+git merge-base --is-ancestor "$revision" origin/main
+(cd "$asset_dir" && sha256sum --strict --check SHA256SUMS)
+python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["revision"] == sys.argv[2]' \
+  "$asset_dir/RELEASE.json" "$revision"
+git tag -s v0.1.0 "$revision" -m 'ATLAS Knowledge 0.1.0'
+git push origin refs/tags/v0.1.0
+gh release create v0.1.0 --repo AdmireSwe/atlas-knowledge --verify-tag --draft \
+  --title 'ATLAS Knowledge 0.1.0' --notes-file docs/release-notes/0.1.0.md \
+  "$asset_dir"/* "$review_dir"/*.zip
+verification_dir=$(mktemp -d)
+gh release download v0.1.0 --repo AdmireSwe/atlas-knowledge --dir "$verification_dir"
+cmp "$asset_dir/SHA256SUMS" "$verification_dir/SHA256SUMS"
+(cd "$verification_dir" && sha256sum --strict --check SHA256SUMS)
+for evidence in "$review_dir"/*.zip; do cmp "$evidence" "$verification_dir/$(basename "$evidence")"; done
+```
+
+In the release draft, replace the candidate's approval text and relative links with the approved release description and permanent links to the tagged documentation. After reviewing the uploaded files and description, the approving maintainer publishes with `gh release edit v0.1.0 --repo AdmireSwe/atlas-knowledge --draft=false`.

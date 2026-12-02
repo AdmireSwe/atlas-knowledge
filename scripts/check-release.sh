@@ -11,6 +11,9 @@ slug=atlas-knowledge-$version
 (cd "$out" && sha256sum --check SHA256SUMS)
 docker image load -i "$out/$slug-images.tar.gz"
 python3 scripts/release_manifest.py verify "$out" "$revision"
+docker run --rm --network none --read-only --entrypoint /usr/local/bin/python \
+    "atlas-knowledge-api:$version" -I -c \
+    'from importlib.util import find_spec; assert all(find_spec(name) is None for name in ("pip", "ensurepip"))'
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"

@@ -21,8 +21,11 @@ session = client.session()
 workspace = session.workspaces[0]
 collection = workspace.collections[0]
 publication = client.ingest(
-    workspace.id, collection.id, "orientation-card",
-    "The orientation mark is blue.".encode(), media_type="text/plain",
+    workspace.id,
+    collection.id,
+    "orientation-card",
+    "The orientation mark is blue.".encode(),
+    media_type="text/plain",
 )
 results = client.search(
     workspace.id,
@@ -44,17 +47,27 @@ Install, configure and authorize the model profiles on the service first. The fo
 from atlas_knowledge.sdk import AnswerRequest, RerankRequest, SearchRequest
 
 build = client.build_index(
-    workspace.id, collection.id, publication.source_key,
-    expected_revision=publication.revision, embedding_profile="embed",
+    workspace.id,
+    collection.id,
+    publication.source_key,
+    expected_revision=publication.revision,
+    embedding_profile="embed",
 )
 search = SearchRequest(
-    collections=[collection.id], query="What color is the orientation mark?",
-    strategy="hybrid", embedding_profile=build.embedding_profile,
+    collections=[collection.id],
+    query="What color is the orientation mark?",
+    strategy="hybrid",
+    embedding_profile=build.embedding_profile,
 )
 ranked = client.rerank(workspace.id, RerankRequest(**search.model_dump(), reranker_profile="pairs"))
-answer = client.answer(workspace.id, AnswerRequest(
-    **search.model_dump(), generation_profile="answer", reranker_profile="pairs",
-))
+answer = client.answer(
+    workspace.id,
+    AnswerRequest(
+        **search.model_dump(),
+        generation_profile="answer",
+        reranker_profile="pairs",
+    ),
+)
 for claim in answer.claims:
     for citation in claim.citations:
         resolved = client.resolve_citation(citation)

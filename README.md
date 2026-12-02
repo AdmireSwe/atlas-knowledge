@@ -48,7 +48,9 @@ The SDK also builds embeddings, searches with lexical, semantic or hybrid strate
 | Ask a question | The generator receives bounded passages with evidence IDs. Each accepted citation has a uniquely locatable quote, an immutable revision and a page number when the parser knows it. |
 | Compare configurations | Inspect per-query rankings, abstentions, failures, latency, token usage and blind factual-support judgments. Restore the public benchmark snapshot and repeat the measurements. |
 
-[![ATLAS source inspector highlighting the quoted passage in its saved revision](docs/screenshots/workspace/source-inspector.png)](docs/screenshots/workspace/README.md)
+[![Installed ATLAS console showing a source-limited museum reader inspecting revision 2 of the reference desk guide](docs/screenshots/workspace/installed-release.png)](docs/screenshots/workspace/README.md)
+
+The hosted release check captured this view through the packaged Nginx image. A museum reader could inspect the guide’s second revision. The test subsequently revoked the credential and verified that the application cleared the private view. [Installed release journey](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46920243339/job/143599364107)
 
 ## System architecture
 
@@ -65,7 +67,7 @@ flowchart LR
     Answer <-->|Allowed profile| Model["Local or remote generator"]
 ```
 
-The backend is a modular Python 3.12 service using FastAPI, Pydantic and psycopg. PostgreSQL full-text search and pgvector exact cosine search share one transactional source of publication and permission-filtered index state. spaCy static vectors, MiniLM and TinyBERT have reproducible local examples or benchmark runs. Ollama and OpenAI-compatible endpoints are configured by the operator. React, TypeScript and Vite produce the static console. Nginx serves its assets and proxies the API on one origin. [System contracts](specs/architecture.md) · [Architecture decisions](docs/adr/) · [Local model reproduction](docs/evaluation/running.md)
+The backend is a modular Python 3.12 service using FastAPI, Pydantic and psycopg. One PostgreSQL transaction publishes each revision. Both full-text retrieval and pgvector exact cosine search apply the caller’s grants in SQL before selecting candidates. spaCy static vectors, MiniLM and TinyBERT have reproducible local examples or benchmark runs. Ollama and OpenAI-compatible endpoints are configured by the operator. React, TypeScript and Vite produce the static console. Nginx serves its assets and proxies the API on one origin. [System contracts](specs/architecture.md) · [Architecture decisions](docs/adr/) · [Local model reproduction](docs/evaluation/running.md)
 
 ## Measured retrieval and citation quality
 
@@ -80,11 +82,23 @@ The backend is a modular Python 3.12 service using FastAPI, Pydantic and psycopg
 | MiniLM, fixed 400 | 1.000 | 0.455 | 0.955 | 0.978 |
 | Hybrid with static vectors, word-aware 180 | 0.727 | 0.333 | 0.561 | 0.620 |
 
-The full-question keyword queries matched no chunks. On the development split, searching for the literal terms `AZ-14` and `Woad` ranked the relevant documents first. Across the held-out study, 55 attempts returned cited claims, 12 abstained and five failed the answer validator. Two AI reviewers from the same model family independently assessed 42 unique blinded cases. A third adjudicated their disagreement. Human validation remains outstanding. The second hosted trial reproduced all rankings and answer outcomes. [Development query evidence](benchmarks/results/field-manual-v1/lexical-development.json) · [Machine-readable results](benchmarks/results/field-manual-v1/summary.json) · [Original observations](benchmarks/results/field-manual-v1/evidence.json.gz) · [Restored trial](benchmarks/results/field-manual-v1/reproduction.json.gz) · [Blind ballots](benchmarks/results/field-manual-v1/blind-review.json)
+The full-question keyword queries matched no chunks. On the development split, searching for the literal terms `AZ-14` and `Woad` ranked the relevant documents first. Using a CPU-served Qwen2.5 0.5B generator, 55 attempts returned cited claims, 12 abstained and five failed the answer validator. Two AI reviewers from the same model family independently assessed 42 unique blinded cases. A third adjudicated their disagreement. Human validation remains outstanding. The second hosted trial reproduced all rankings and answer outcomes. [Development query evidence](benchmarks/results/field-manual-v1/lexical-development.json) · [Machine-readable results](benchmarks/results/field-manual-v1/summary.json) · [Original observations](benchmarks/results/field-manual-v1/evidence.json.gz) · [Restored trial](benchmarks/results/field-manual-v1/reproduction.json.gz) · [Blind ballots](benchmarks/results/field-manual-v1/blind-review.json)
 
-## Performance workload
+## Measured performance
 
-The Workshop Register workload publishes 384 synthetic documents and times ingestion, chunking, vector construction, index maintenance, retrieval, reranking and grounded generation. It preserves raw request distributions, process resource samples, PostgreSQL relation sizes and the limits fixed before measurement. The test uses a single CPU-hosted API worker and repeated prompts. Hardware, model revision, eligible corpus size and cache state matter when applying these numbers to another deployment. [Protocol, budgets and reproduction commands](benchmarks/performance/README.md)
+The 0.1.0 wheel built at `c821e09` served **42.89 successful lexical searches per second** at four concurrent clients over 384 synthetic Workshop Register documents and 2,299 chunks. The Ubuntu 24.04 runner exposed four logical CPUs on an AMD EPYC 7763 and 16.76 GB of RAM. The service used PostgreSQL 17.10, pgvector 0.8.2, genuine pretrained models and one API worker. [Machine, wheel digest and full results](benchmarks/performance/results/README.md)
+
+| HTTP operation | Clients | Requests | p50 ms | p95 ms | p99 ms | Successful requests/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ingest | 2 | 384 | 139.44 | 161.78 | 189.84 | 11.94 |
+| Build document embeddings | 2 | 384 | 44.33 | 56.23 | 68.83 | 23.75 |
+| Lexical search | 4 | 48 | 44.22 | 58.76 | 62.32 | 42.89 |
+| Semantic search | 4 | 48 | 74.95 | 94.62 | 113.28 | 32.06 |
+| Hybrid search | 4 | 48 | 94.42 | 115.54 | 119.15 | 28.19 |
+| Hybrid search with TinyBERT reranking | 1 | 12 | 367.44 | 371.31 | 372.38 | 2.59 |
+| Lexical search with Qwen answer | 1 | 6 | 2812.33 | 2831.88 | 2832.18 | 0.35 |
+
+All 1,074 normal measured requests succeeded. Separate fault probes produced HTTP 429 for rate limiting and HTTP 504 for a provider timeout. Embedding and committing the corpus ran at 142.17 chunks/s. Generation latency describes six warm requests for a repeated question, and the synthetic corpus occupied 14.84 MB in PostgreSQL. Reproduce the results on the intended data, concurrency and hardware before using them for capacity planning. [Frozen workload and budgets](benchmarks/performance/workload.json) · [Raw timings and resource samples](benchmarks/performance/results/raw.json.gz) · [Reproduction commands](benchmarks/performance/README.md)
 
 ## Deployment and security
 

@@ -1,0 +1,586 @@
+{
+  "cells": {
+    "answer-c1": {
+      "attempts": 6,
+      "batch_success_rps": [
+        0.35403443593333067,
+        0.35405020501973766,
+        0.35338008574130686
+      ],
+      "elapsed_s": 16.957712841999978,
+      "error_rate": 0.0,
+      "errors": 0,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "generation": {
+          "n": 6,
+          "p50": 2789.3406434999974,
+          "p95": 2808.641999250007,
+          "p99": 2808.96614465001
+        },
+        "retrieval": {
+          "n": 6,
+          "p50": 19.100369999989653,
+          "p95": 19.38620900001098,
+          "p99": 19.39117700001276
+        }
+      },
+      "stage_ms": {
+        "generation": {
+          "n": 6,
+          "p50": 2789.5496880000082,
+          "p95": 2808.8435225000053,
+          "p99": 2809.160909300009
+        },
+        "retrieval": {
+          "n": 6,
+          "p50": 19.223516500005644,
+          "p95": 19.507330749988228,
+          "p99": 19.512922149985457
+        },
+        "total": {
+          "n": 6,
+          "p50": 2809.2137635000113,
+          "p95": 2828.7028357500008,
+          "p99": 2829.0136167500023
+        }
+      },
+      "status_counts": {
+        "200": 6
+      },
+      "success_rps": 0.3538212998358784,
+      "successful": 6,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 6,
+        "p50": 2812.3348485000006,
+        "p95": 2831.8824402499986,
+        "p99": 2832.179845649998
+      }
+    },
+    "embed-c2": {
+      "attempts": 384,
+      "batch_success_rps": [
+        23.74718333344347
+      ],
+      "elapsed_s": 16.170338798000003,
+      "error_rate": 0.0,
+      "errors": 0,
+      "inferred_chunks_per_s": 142.17389188433995,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "index_embedding": {
+          "n": 384,
+          "p50": 5.334664000002931,
+          "p95": 7.156211949989454,
+          "p99": 8.913030609993353
+        }
+      },
+      "stage_ms": {},
+      "status_counts": {
+        "200": 384
+      },
+      "success_rps": 23.74718333344347,
+      "successful": 384,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 384,
+        "p50": 44.330474500000605,
+        "p95": 56.22913680000606,
+        "p99": 68.83386884000505
+      }
+    },
+    "hybrid-c1": {
+      "attempts": 48,
+      "batch_success_rps": [
+        14.488945917701962,
+        14.390376742068739,
+        14.39473651133411
+      ],
+      "elapsed_s": 3.3276616680000046,
+      "error_rate": 0.0,
+      "errors": 0,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "query_embedding": {
+          "n": 48,
+          "p50": 0.5050484999955529,
+          "p95": 0.5541994999902045,
+          "p99": 0.8386670599996651
+        },
+        "retrieval": {
+          "n": 48,
+          "p50": 46.5781719999967,
+          "p95": 51.37468104999954,
+          "p99": 54.59866604000382
+        }
+      },
+      "stage_ms": {},
+      "status_counts": {
+        "200": 48
+      },
+      "success_rps": 14.424543354748266,
+      "successful": 48,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 48,
+        "p50": 50.470901000004176,
+        "p95": 57.888172299999496,
+        "p99": 59.88715976000165
+      }
+    },
+    "hybrid-c4": {
+      "attempts": 48,
+      "batch_success_rps": [
+        28.49171496009395,
+        28.528387182363698,
+        27.584354559584053
+      ],
+      "elapsed_s": 1.702450589999998,
+      "error_rate": 0.0,
+      "errors": 0,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "query_embedding": {
+          "n": 48,
+          "p50": 0.6471164999979351,
+          "p95": 0.7834994999988965,
+          "p99": 1.8411786400034225
+        },
+        "retrieval": {
+          "n": 48,
+          "p50": 84.12755999999888,
+          "p95": 102.52151349999963,
+          "p99": 108.03639286000106
+        }
+      },
+      "stage_ms": {},
+      "status_counts": {
+        "200": 48
+      },
+      "success_rps": 28.194650865021615,
+      "successful": 48,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 48,
+        "p50": 94.42461349999576,
+        "p95": 115.53988990000335,
+        "p99": 119.14877773999677
+      }
+    },
+    "ingest-c2": {
+      "attempts": 384,
+      "batch_success_rps": [
+        11.941109894740938
+      ],
+      "elapsed_s": 32.157814758,
+      "error_rate": 0.0,
+      "errors": 0,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "ingestion": {
+          "n": 384,
+          "p50": 135.11593249999265,
+          "p95": 142.1075547500017,
+          "p99": 185.52457223999852
+        }
+      },
+      "stage_ms": {},
+      "status_counts": {
+        "200": 384
+      },
+      "success_rps": 11.941109894740938,
+      "successful": 384,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 384,
+        "p50": 139.4377949999992,
+        "p95": 161.77985284999744,
+        "p99": 189.83540745999633
+      }
+    },
+    "lexical-c1": {
+      "attempts": 48,
+      "batch_success_rps": [
+        23.161779518883762,
+        24.30541182765474,
+        23.644707426397765
+      ],
+      "elapsed_s": 2.0257670189999857,
+      "error_rate": 0.0,
+      "errors": 0,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "retrieval": {
+          "n": 48,
+          "p50": 20.322261499998717,
+          "p95": 23.022986549992197,
+          "p99": 24.625070819994907
+        }
+      },
+      "stage_ms": {},
+      "status_counts": {
+        "200": 48
+      },
+      "success_rps": 23.694728737214344,
+      "successful": 48,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 48,
+        "p50": 23.423471499995685,
+        "p95": 29.332897949994674,
+        "p99": 36.23641939999104
+      }
+    },
+    "lexical-c4": {
+      "attempts": 48,
+      "batch_success_rps": [
+        42.256988654901555,
+        43.422193024777776,
+        43.00046598261241
+      ],
+      "elapsed_s": 1.1191997560000004,
+      "error_rate": 0.0,
+      "errors": 0,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "retrieval": {
+          "n": 48,
+          "p50": 36.944490500005145,
+          "p95": 48.27043729999829,
+          "p99": 51.92973356999957
+        }
+      },
+      "stage_ms": {},
+      "status_counts": {
+        "200": 48
+      },
+      "success_rps": 42.8877863336489,
+      "successful": 48,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 48,
+        "p50": 44.222801499998354,
+        "p95": 58.76252709999363,
+        "p99": 62.31527765000337
+      }
+    },
+    "rerank-c1": {
+      "attempts": 12,
+      "batch_success_rps": [
+        2.5850949285536933,
+        2.585448360549713,
+        2.591630052792202
+      ],
+      "elapsed_s": 4.637882561999987,
+      "error_rate": 0.0,
+      "errors": 0,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "query_embedding": {
+          "n": 12,
+          "p50": 0.5101284999966538,
+          "p95": 0.6626425500037667,
+          "p99": 0.7922397100016101
+        },
+        "reranking": {
+          "n": 12,
+          "p50": 314.8271935000082,
+          "p95": 314.9782327999965,
+          "p99": 314.9995921599943
+        },
+        "retrieval": {
+          "n": 12,
+          "p50": 46.93152249999599,
+          "p95": 49.10036085000513,
+          "p99": 49.55032817000813
+        }
+      },
+      "stage_ms": {
+        "reranking": {
+          "n": 12,
+          "p50": 315.02354000001276,
+          "p95": 315.57466094999637,
+          "p99": 315.9339521900033
+        },
+        "retrieval": {
+          "n": 12,
+          "p50": 47.05734000000206,
+          "p95": 49.25674355000638,
+          "p99": 49.710488709999936
+        },
+        "total": {
+          "n": 12,
+          "p50": 362.9675360000064,
+          "p95": 364.95424760000503,
+          "p99": 365.4066327200002
+        }
+      },
+      "status_counts": {
+        "200": 12
+      },
+      "success_rps": 2.58738763640131,
+      "successful": 12,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 12,
+        "p50": 367.4445510000055,
+        "p95": 371.3100965000052,
+        "p99": 372.37818329999925
+      }
+    },
+    "semantic-c1": {
+      "attempts": 48,
+      "batch_success_rps": [
+        16.367596058973742,
+        16.12283384109538,
+        16.72498033152759
+      ],
+      "elapsed_s": 2.926575449000012,
+      "error_rate": 0.0,
+      "errors": 0,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "query_embedding": {
+          "n": 48,
+          "p50": 0.49731600000768594,
+          "p95": 0.5501531499994883,
+          "p99": 0.6537398099986549
+        },
+        "retrieval": {
+          "n": 48,
+          "p50": 38.338063499999464,
+          "p95": 42.98067919999866,
+          "p99": 45.44096966000325
+        }
+      },
+      "stage_ms": {},
+      "status_counts": {
+        "200": 48
+      },
+      "success_rps": 16.40142235745237,
+      "successful": 48,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 48,
+        "p50": 41.49296100000299,
+        "p95": 51.2914034499964,
+        "p99": 53.64982373999368
+      }
+    },
+    "semantic-c4": {
+      "attempts": 48,
+      "batch_success_rps": [
+        32.20049243770262,
+        32.20082540657494,
+        31.792873877688884
+      ],
+      "elapsed_s": 1.4970259140000195,
+      "error_rate": 0.0,
+      "errors": 0,
+      "rate_limited": 0,
+      "service_stage_ms": {
+        "query_embedding": {
+          "n": 48,
+          "p50": 0.6498094999969339,
+          "p95": 0.8053357000001427,
+          "p99": 1.856835290004144
+        },
+        "retrieval": {
+          "n": 48,
+          "p50": 66.66123749999997,
+          "p95": 82.51073445001111,
+          "p99": 88.52621993999776
+        }
+      },
+      "stage_ms": {},
+      "status_counts": {
+        "200": 48
+      },
+      "success_rps": 32.06357321614098,
+      "successful": 48,
+      "timeouts": 0,
+      "wall_ms": {
+        "n": 48,
+        "p50": 74.94905700000487,
+        "p95": 94.62154934999488,
+        "p99": 113.27756497999675
+      }
+    }
+  },
+  "checks": {
+    "answer-c1_errors": true,
+    "answer-c1_p95": true,
+    "answer-c1_schedule": true,
+    "answer_p99": true,
+    "api_resource": true,
+    "chunk_schedule": true,
+    "chunk_throughput": true,
+    "database_storage": true,
+    "db_resource": true,
+    "embed-c2_errors": true,
+    "embed-c2_schedule": true,
+    "embedding_storage": true,
+    "embedding_throughput": true,
+    "generator_resource": true,
+    "gin_construction": true,
+    "hybrid-c1_errors": true,
+    "hybrid-c1_p95": true,
+    "hybrid-c1_p99": true,
+    "hybrid-c1_schedule": true,
+    "hybrid-c4_errors": true,
+    "hybrid-c4_p95": true,
+    "hybrid-c4_p99": true,
+    "hybrid-c4_schedule": true,
+    "hybrid-c4_throughput": true,
+    "index_storage": true,
+    "inferred_chunks": true,
+    "ingest-c2_errors": true,
+    "ingest-c2_schedule": true,
+    "ingest_throughput": true,
+    "lexical-c1_errors": true,
+    "lexical-c1_p95": true,
+    "lexical-c1_p99": true,
+    "lexical-c1_schedule": true,
+    "lexical-c4_errors": true,
+    "lexical-c4_p95": true,
+    "lexical-c4_p99": true,
+    "lexical-c4_schedule": true,
+    "lexical-c4_throughput": true,
+    "lexical_gin_present": true,
+    "provenance": true,
+    "rate_limit_probe": true,
+    "rerank-c1_errors": true,
+    "rerank-c1_p95": true,
+    "rerank-c1_schedule": true,
+    "semantic-c1_errors": true,
+    "semantic-c1_p95": true,
+    "semantic-c1_p99": true,
+    "semantic-c1_schedule": true,
+    "semantic-c4_errors": true,
+    "semantic-c4_p95": true,
+    "semantic-c4_p99": true,
+    "semantic-c4_schedule": true,
+    "semantic-c4_throughput": true,
+    "stored_population": true,
+    "timeout_probe": true,
+    "warmup_schedule": true
+  },
+  "chunk_chunks_per_s": 423907.9511634998,
+  "chunk_round_median_s": 0.005165908999998692,
+  "corpus_sha256": "b9dab3633d15d427b5818c1bec58ec35bf7e7598d074df2dcd863ee2a3793166",
+  "database": {
+    "counts": {
+      "chunks": 2299,
+      "documents": 384,
+      "embeddings": 2299
+    },
+    "database_bytes": 14844431,
+    "indexes": {
+      "atlas_chunk_embedding_pkey": 180224,
+      "atlas_chunk_lexical_gin": 147456,
+      "atlas_chunk_pkey": 147456,
+      "atlas_chunk_section": 147456,
+      "atlas_collection_label_pkey": 8192,
+      "atlas_content_version_document_id_digest_key": 73728,
+      "atlas_content_version_document_id_id_key": 40960,
+      "atlas_content_version_pkey": 40960,
+      "atlas_document_pkey": 40960,
+      "atlas_document_workspace_id_collection_id_source_key_key": 40960,
+      "atlas_embedding_space_id_dimensions_key": 16384,
+      "atlas_embedding_space_pkey": 16384,
+      "atlas_embedding_space_provider_model_revision_dimensions_key": 16384,
+      "atlas_evaluation_run_pkey": 8192,
+      "atlas_publication_pkey": 40960,
+      "atlas_representation_content_version_id_profile_fingerprint_key": 73728,
+      "atlas_representation_document_id_id_key": 40960,
+      "atlas_representation_pkey": 40960,
+      "atlas_run_catalog_order": 8192,
+      "atlas_schema_migration_pkey": 16384,
+      "atlas_section_pkey": 147456,
+      "atlas_workspace_defaults_pkey": 8192,
+      "atlas_workspace_label_pkey": 8192
+    },
+    "pgvector": "0.8.2",
+    "settings": {
+      "effective_cache_size": "524288",
+      "maintenance_work_mem": "65536",
+      "max_connections": "100",
+      "shared_buffers": "16384",
+      "work_mem": "4096"
+    },
+    "tables": {
+      "atlas_chunk": 1048576,
+      "atlas_chunk_embedding": 3194880,
+      "atlas_collection_label": 8192,
+      "atlas_content_version": 90112,
+      "atlas_document": 90112,
+      "atlas_embedding_space": 16384,
+      "atlas_evaluation_run": 8192,
+      "atlas_publication": 73728,
+      "atlas_representation": 180224,
+      "atlas_schema_migration": 16384,
+      "atlas_section": 589824,
+      "atlas_workspace_defaults": 8192,
+      "atlas_workspace_label": 8192
+    },
+    "version": "PostgreSQL 17.10 (Debian 17.10-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit"
+  },
+  "gin_rebuild_ms": {
+    "n": 3,
+    "p50": 13.697012999998037,
+    "p95": 15.402221399990879,
+    "p99": 15.553795479990242
+  },
+  "manifest_sha256": "02d712d4a62458abf35ac0d8ba63d498e5fe01278e2f39641877ac89b245efe8",
+  "passed": true,
+  "probes": {
+    "admitted": {
+      "code": null,
+      "execution_id": "3310a91c-725e-4b00-8617-fe0e8c8ef43e",
+      "retry_after": null,
+      "stage_ms": {},
+      "status": 200,
+      "wall_ms": 44.052735999997594
+    },
+    "limited": {
+      "code": "request_limit",
+      "execution_id": "2289947e-6442-47c3-9757-974e6a690a4d",
+      "retry_after": "60",
+      "stage_ms": {},
+      "status": 429,
+      "wall_ms": 0.9596010000052502
+    },
+    "timeout": {
+      "code": "inference_timeout",
+      "execution_id": "1a3cd653-6b96-4d2e-a44e-3b6cb8e3ed26",
+      "retry_after": null,
+      "stage_ms": {},
+      "status": 504,
+      "wall_ms": 1023.8243500000124
+    }
+  },
+  "resource_elapsed_s": 93.428494674,
+  "resources": {
+    "api": {
+      "cpu_seconds": 61.31,
+      "mean_cpu_cores": 0.6562237806991214,
+      "peak_rss_bytes": 387702784,
+      "samples": 337
+    },
+    "db": {
+      "cpu_seconds": 25.84,
+      "mean_cpu_cores": 0.2765751507627678,
+      "peak_rss_bytes": 253894656,
+      "samples": 337
+    },
+    "generator": {
+      "cpu_seconds": 26.58,
+      "mean_cpu_cores": 0.2844956465663455,
+      "peak_rss_bytes": 1158803456,
+      "samples": 337
+    }
+  },
+  "revision": "c821e090c0a4210aee90f6c3b11b2a85f0633d37",
+  "schema_version": 1
+}
