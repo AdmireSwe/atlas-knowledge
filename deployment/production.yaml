@@ -17,7 +17,11 @@ x-hardened: &hardened
 
 services:
   db:
-    image: pgvector/pgvector:0.8.2-pg17@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
+    image: ${ATLAS_DB_IMAGE:-atlas-knowledge-db:m6}
+    build:
+      context: ..
+      dockerfile: deployment/db.Dockerfile
+    cap_drop: [ALL]
     environment:
       POSTGRES_DB: atlas
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
