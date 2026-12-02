@@ -1,0 +1,72 @@
+:root {
+  font-family: "Inter", system-ui, sans-serif;
+  color: #172f2a;
+  background: #f6f7f3;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+.masthead, main {
+  width: min(64rem, 100% - 3rem);
+  margin-inline: auto;
+}
+.masthead {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .75rem 1.5rem;
+  padding-block: 1.5rem;
+  border-bottom: 1px solid #bec9c1;
+}
+.brand { font-size: 1.25rem; letter-spacing: -.035em; }
+.brand strong { font-weight: 800; letter-spacing: .025em; }
+.milestone, code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: .82rem;
+  color: #445952;
+}
+main { padding-block: clamp(3rem, 9vw, 7rem); }
+h1 {
+  max-width: 15ch;
+  margin: 0;
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(2.7rem, 7vw, 5.5rem);
+  font-weight: 400;
+  line-height: 1.03;
+  letter-spacing: -.045em;
+}
+.intro { margin: 1.25rem 0 2.5rem; color: #445952; line-height: 1.6; }
+section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid #c4cfc7;
+  border-radius: .75rem;
+  background: #fff;
+}
+h2 { font-size: 1.2rem; margin: 0 0 .45rem; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; }
+.status { display: inline-flex; gap: .5rem; align-items: center; font-weight: 600; }
+.status::before { content: ""; width: .56rem; height: .56rem; border-radius: 50%; background: currentColor; }
+[data-state="Checking"] { color: #56665f; }
+[data-state="Connected"] { color: #196447; }
+[data-state="Unavailable"] { color: #953e24; }
+button {
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 600;
+  padding: .75rem 1.1rem;
+  color: white;
+  background: #204e40;
+  border: 0;
+  border-radius: .35rem;
+  cursor: pointer;
+}
+button:hover:enabled { background: #16392f; }
+button:focus-visible { outline: 3px solid #2d735d; outline-offset: 3px; }
+button:disabled { color: #48554e; background: #dce5df; cursor: wait; }

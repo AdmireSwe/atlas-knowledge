@@ -1,0 +1,52 @@
+# Architecture
+
+The M0 runtime has three parts. The Python package serves a liveness endpoint at `GET /api/v1/health` with the response `{"status":"ok"}`. It can answer before a database or model is configured. The React development shell requests that endpoint to display availability. A separate local Compose service provides PostgreSQL and pgvector for development and integration checks. Product components below describe the target design for M1 onward.
+
+## Boundaries and dependencies
+
+One Python distribution contains the backend. The composition root selects concrete adapters and injects them into application services. Presentation and infrastructure depend on application contracts, application depends on domain types, and domain code has no framework or database imports. Add directories as their first behavior ships.
+
+| Boundary | Ownership and independently testable behavior |
+| --- | --- |
+| Domain | Source and version identity, provenance, immutable chunk spans, chunking policy, fusion rules and authorization policy. Pure functions can be exercised with small values. |
+| Application | Ingestion, indexing, retrieval, reranking, generation and evaluation use cases. This layer owns the callable ports, sequencing, validation of provider outputs and transaction boundaries. |
+| Infrastructure | File-format parsers, PostgreSQL migrations and stores, lexical/vector query execution, model-provider clients, trace sinks and clocks. Each adapter can be tested against its external format or service. |
+| Presentation | FastAPI validates wire schemas and maps application errors to HTTP responses. The web UI, Python SDK and CLI are clients of this versioned HTTP boundary. Clients need no database credentials. |
+
+Keep v1 wire models separate from internal types. Clients tolerate additive response fields. Breaking changes require a new API version and migration instructions. Use request-scoped authorization context and trace identity across the application. An embedder, reranker or generator gets only the inputs the specific use case has already authorized.
+
+## M1 indexing contracts
+
+The architect owns the shared value types in the future `src/atlas_knowledge/domain/documents.py` and port definitions in `src/atlas_knowledge/application/indexing.py`. These contracts let parser, chunker and storage work proceed against the same examples before integration.
+
+| Value | Meaning |
+| --- | --- |
+| `IngestSource` | `workspace_id`, `collection_id`, stable caller-supplied `source_key`, validated `media_type`, and `payload: bytes`. Workspace and collection identifiers are server-validated. The application computes SHA-256 over the original bytes. |
+| `ParsedSection` | `ordinal: int`, `text: str`, optional `page: int`, and JSON-object `metadata`. Ordinals start at zero and follow reading order. Pages count from one when known. A paginated parser splits sections at page boundaries. A JSON parser accepts objects and arrays and records the originating JSON Pointer with each section. |
+| `ChunkDraft` | `section_ordinal: int`, `start: int`, `end: int`, and `text: str`. Offsets count Unicode code points in the emitted section, start inclusive and end exclusive. Each nonempty span must equal `section.text[start:end]`. Configured overlaps are permitted. |
+| `IndexProfile` | Parser and chunker IDs, immutable implementation versions and canonical JSON configuration. The profile fingerprint is the SHA-256 of this UTF-8 JSON with sorted object keys, compact separators, literal Unicode and finite numbers. M2 adds the embedding-space identity to derived vector indexes. |
+| `IndexSnapshot` | Workspace, collection and source key, document and content-version IDs, index profile, and monotonically increasing published revision for concurrency checks. |
+
+1. **Parse.** `parse(source) → ordered sections` in `infrastructure/parsing/`. The adapter declares its media types and version. Report unsupported formats, malformed content and documents with no extractable text distinctly. Persist only validated parser metadata. The indexer derives identity, ownership and ACL fields from trusted application inputs.
+2. **Chunk.** `chunk(sections, configuration) → ordered drafts` in `domain/chunking/`. Validate strategy parameters before processing. The same sections and profile produce identical spans in the same order. A draft inherits its section's page and source metadata.
+3. **Publish.** `IndexStore.publish(scope, source_key, digest, profile, sections, chunks, expected_revision) → IndexSnapshot` in `infrastructure/storage/`. Scope contains workspace and collection. The initial expected revision is zero. In one database transaction, validate references, write the immutable version or index representation as needed, and switch the current pointer. If the identical digest and profile are already current, return that snapshot, including on retry. For a different desired state, reject a stale revision with a conflict. Callers must re-read the current state before retrying a conflicting update.
+
+A changed content digest creates a new content version. Reprocessing the same version under a changed profile publishes a new index representation. Readers resolve one published snapshot per source and workspace. Identical bytes under distinct source keys keep distinct document handles and ACLs. Store-level reuse must respect tenant boundaries and must not expose another document's existence. Failed publication leaves readers on the last complete snapshot.
+
+## Retrieval, providers and grounded answers
+
+The application accepts a principal, workspace, collections, query, filters and retrieval profile. Authorization resolves a mandatory scope, and **both** lexical and vector candidate queries enforce it before ranking or candidate limits. Server-side identity checks also apply when fetching passages, opening citations, reading traces or running evaluation. Cache keys, if introduced, must account for visibility and index revision.
+
+The lexical adapter uses PostgreSQL full-text ranking. The vector adapter embeds the query in the same embedding space as the selected index. Reject incompatible dimensions or model revisions before similarity search. Each adapter returns ordered chunk IDs and source-version locators. Hybrid fusion sums `1 / (c + rank)` over lists containing a chunk, using one-based rank, a configured positive `c` and stable document ID then chunk ID as tie-breakers. Record the input lists, parameters and selected index profile with the trace, under the same access policy as the query.
+
+Embedding, reranking and generation are separate application ports. An embedding response carries the model/revision identity, ordered numeric vectors and optional usage. A cross-encoder scores query–passage pairs drawn from the bounded candidate set. A generator takes the question and explicitly delimited, untrusted evidence with server-assigned reference IDs. It returns an answer and cited IDs. Validate those IDs against the supplied passages and resolve document version, span and available page server-side. Handle missing evidence and provider failure as distinct outcomes. Source text cannot grant permissions, supply credentials or invoke tools. Validate timeouts, capability declarations and permitted provider endpoints at the adapter boundary.
+
+## Measurement and evaluation
+
+An evaluation run calls the same authorized retrieval and generation use cases as an interactive request. Record corpus, judgments, index and model revisions, configuration, per-query rankings, citations and stage durations. Contrasting chunkers or embedding spaces requires distinct index representations of the same versioned corpus. Correlate token counts with the reporting provider and cost estimates with a versioned price table. Preserve missing measurements as unknown. Metric definitions, scoring units and dataset conventions are specified in the [evaluation protocol](../docs/evaluation/methodology.md).
+
+## Decision records
+
+- [Backend boundaries and stack](../docs/adr/0001-modular-monolith.md)
+- [PostgreSQL index and visibility](../docs/adr/0002-postgresql-index.md)
+- [Clients and development tooling](../docs/adr/0003-clients-and-tooling.md)
