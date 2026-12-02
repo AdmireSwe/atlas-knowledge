@@ -11,7 +11,7 @@ export ATLAS_STATE_DIR="/srv/atlas/production"
 python3 deployment/init.py "$ATLAS_STATE_DIR"
 dc=(docker compose -f deployment/production.yaml)
 "${dc[@]}" config --quiet
-"${dc[@]}" build api web
+"${dc[@]}" build db api web
 "${dc[@]}" up -d --wait --wait-timeout 180
 curl -fsS http://127.0.0.1:8090/api/v1/health
 curl -fsS http://127.0.0.1:8090/api/v1/ready
@@ -76,7 +76,7 @@ secrets:
     file: ${ATLAS_STATE_DIR}/embed-key
 ```
 
-Append `-f /absolute/path/provider.yaml` to `dc` and recreate the API after changing mounts or the environment. Keep each provider key bound only to its intended endpoint. Model aliases and credentials live on the server. Configure upstream firewalls or an egress proxy for the approved destinations. Revalidate profile files after intentional changes with `"${dc[@]}" exec -T api python -m atlas_knowledge.operations`. Readiness checks policy, profiles and installed database schema. Liveness remains independent of those dependencies. A healthy API can still receive a provider timeout during inference. [Operational telemetry](operations/telemetry.md)
+Append `-f /absolute/path/provider.yaml` to `dc` and recreate the API after changing mounts or the environment. Keep each provider key bound only to its intended endpoint. Model aliases and credentials live on the server. Configure upstream firewalls or an egress proxy for the approved destinations. Revalidate profile files after intentional changes with `"${dc[@]}" exec -T api python -m atlas_knowledge.operations`. Readiness checks policy, profiles and installed database schema. Liveness remains independent of those dependencies. For attributable estimates, save the dated M4 rate card at `config/rates.json`, export `ATLAS_RATE_CARD_FILE=/etc/atlas/rates.json` and recreate the API. Missing usage or price remains unavailable. Configure per-process limits with `ATLAS_REQUESTS_PER_MINUTE` and `ATLAS_MAX_IN_FLIGHT`. PostgreSQL suppresses statement and parameter diagnostics below PANIC, and the proxy discards raw URL logs. Keep each service log within operator access controls. A healthy API can still receive a provider timeout during inference. [Operational telemetry](operations/telemetry.md)
 
 For optional local Ollama, include `-f deployment/ollama.yaml`. The service shares the API network namespace and listens on `127.0.0.1:11434`. Its model store has a separate persistent volume. Provision an approved model with `"${dc[@]}" exec ollama ollama pull MODEL`, record its full digest from the local Ollama tags API and configure it in the chosen embedding and/or generation profile. Check the model licence. No checkpoint is installed by the default stack. For in-process spaCy, MiniLM or TinyBERT, set `ATLAS_BUILD_LOCAL_MODELS=true` before building the API, allow enough memory (`ATLAS_API_MEMORY`), and mount the exact checksummed model artifacts read-only at the paths used by the profiles. For TinyBERT set `ATLAS_RERANKER_MODEL_FILE` to the mounted archive. [Provider configuration and pinned model examples](../README.md)
 

@@ -1,5 +1,8 @@
 # Optional CA bundle for package installations through an operator-managed TLS proxy.
 services:
+  db:
+    build:
+      secrets: [build_ca]
   api:
     build:
       secrets: [build_ca]
