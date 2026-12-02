@@ -38,7 +38,7 @@ class AdmissionSettings:
 
 @dataclass
 class Window:
-    started: float
+    expires_at: float
     count: int
 
 
@@ -49,25 +49,25 @@ class Admission:
         self.settings = settings
         self.lock = Lock()
         self.peers: OrderedDict[str, Window] = OrderedDict()
-        self.total = Window(monotonic(), 0)
+        self.total = Window(0.0, 0)
         self.active = 0
 
     def enter(self, peer: str, now: float) -> bool:
         with self.lock:
-            if now - self.total.started >= 60:
-                self.total = Window(now, 0)
+            if now >= self.total.expires_at:
+                self.total = Window(now + 60.0, 0)
             if self.total.count >= 4 * self.settings.per_minute:
                 return False
             if self.active >= self.settings.concurrency:
                 return False
             # Entries are ordered by window creation. An active peer cannot evict other peers.
-            while self.peers and now - next(iter(self.peers.values())).started >= 60:
+            while self.peers and now >= next(iter(self.peers.values())).expires_at:
                 self.peers.popitem(last=False)
             window = self.peers.get(peer)
             if window is None:
                 if len(self.peers) >= 4096:
                     return False
-                window = self.peers[peer] = Window(now, 0)
+                window = self.peers[peer] = Window(now + 60.0, 0)
             if window.count >= self.settings.per_minute:
                 return False
             window.count += 1

@@ -1,5 +1,3 @@
-from time import monotonic
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -10,7 +8,7 @@ from atlas_knowledge.operations import Admission, AdmissionSettings, install_ope
 
 def test_capacity_is_bounded_across_peers_and_recovers() -> None:
     gate = Admission(AdmissionSettings(1, 1))
-    start = monotonic()
+    start = 38.002977142  # Monotonic time observed at the failing window boundary.
     assert gate.enter("a", start)
     assert not gate.enter("b", start)
     gate.leave()
@@ -19,6 +17,7 @@ def test_capacity_is_bounded_across_peers_and_recovers() -> None:
         assert gate.enter(peer, start)
         gate.leave()
     assert not gate.enter("e", start)
+    assert not gate.enter("a", start + 59.999)
     assert gate.enter("a", start + 60)
     gate.leave()
 
