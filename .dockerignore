@@ -16,3 +16,5 @@
 !deployment/
 !deployment/launcher.py
 !deployment/nginx.conf
+
+!deployment/patch-bookworm.sh

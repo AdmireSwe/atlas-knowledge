@@ -16,6 +16,8 @@ RUN --mount=type=secret,id=build_ca \
       *) exit 2 ;; esac && chmod -R a+rX .venv
 
 FROM python
+RUN --mount=type=bind,source=deployment/patch-bookworm.sh,target=/tmp/patch-bookworm.sh,ro \
+    --mount=type=secret,id=build_ca /bin/sh /tmp/patch-bookworm.sh api
 WORKDIR /opt/atlas
 COPY --from=build /opt/atlas/.venv .venv
 COPY --chmod=0444 deployment/launcher.py launcher.py
