@@ -65,6 +65,13 @@ def _configured_profile(alias: str) -> _Remote | _Local | _MiniLM:
     return profile
 
 
+def configured_aliases() -> list[str]:
+    path = os.getenv("ATLAS_EMBEDDING_PROFILES_FILE")
+    return (
+        list(_Configuration.model_validate_json(read_configuration(path)).profiles) if path else []
+    )
+
+
 def get_provider(alias: str) -> EmbeddingProvider:
     profile = _configured_profile(alias)
     try:

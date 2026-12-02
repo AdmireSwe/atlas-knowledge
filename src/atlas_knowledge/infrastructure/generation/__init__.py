@@ -47,6 +47,13 @@ def _configured_profile(alias: str) -> _Profile:
     return profile
 
 
+def configured_aliases() -> list[str]:
+    path = os.getenv("ATLAS_GENERATION_PROFILES_FILE")
+    return (
+        list(_Configuration.model_validate_json(read_configuration(path)).profiles) if path else []
+    )
+
+
 def get_generator(alias: str) -> Generator:
     profile = _configured_profile(alias)
     try:

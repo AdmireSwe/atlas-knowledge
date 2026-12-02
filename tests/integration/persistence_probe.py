@@ -109,12 +109,19 @@ def main() -> None:
     credential = {
         "sha256": hashlib.sha256(token.encode()).hexdigest(),
         "principal": "persistence-probe",
+        "role": "writer" if args.phase == "write" else "reader",
         "grants": [
-            {"workspace_id": WORKSPACE, "collection_id": COLLECTION},
+            {
+                "workspace_id": WORKSPACE,
+                "collection_id": COLLECTION,
+                "sources": ["restart-probe"],
+                "providers": {"embedding": ["restart-fixture"]},
+            },
             {
                 "workspace_id": EVAL_WORKSPACE,
                 "collection_id": evaluation_collection,
                 "sources": list(corpus.documents),
+                "providers": {"generation": [matrix.generator]},
             },
         ],
     }
@@ -191,7 +198,13 @@ def main() -> None:
         assert saved.json()["report"]["queries"][0]["expected_excerpts"] == {
             "observatory": "observatory"
         }
+        listing = client.get(f"/api/v1/workspaces/{EVAL_WORKSPACE}/evaluations")
+        listing.raise_for_status()
+        register = listing.json()["runs"]
+        assert [row["run_id"] for row in register] == [run_id]
+        assert register[0]["dataset_id"] == corpus.dataset_id
         evidence: dict[str, Any] = {
+            "evaluation_register": register,
             "publication": snapshot,
             "hybrid": ranking,
             "evaluation": {"run_id": run_id, "sha256": hashlib.sha256(saved.content).hexdigest()},

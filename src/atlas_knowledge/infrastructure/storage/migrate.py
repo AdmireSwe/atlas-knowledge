@@ -11,7 +11,13 @@ from psycopg.sql import SQL
 
 from .connection import transaction
 
-MIGRATIONS = ("0001_index.sql", "0002_lexical.sql", "0003_embeddings.sql", "0004_evaluations.sql")
+MIGRATIONS = (
+    "0001_index.sql",
+    "0002_lexical.sql",
+    "0003_embeddings.sql",
+    "0004_evaluations.sql",
+    "0005_workspace.sql",
+)
 
 
 @cache

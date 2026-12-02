@@ -1,7 +1,11 @@
 """Resolve bearer credentials to current workspace, collection and document grants."""
 
 import hashlib
+import hmac
+import json
 import os
+from collections import defaultdict
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
 
@@ -47,6 +51,11 @@ class Grant(BaseModel):
     collection_id: Identifier
     sources: list[Identifier] | None = None
     providers: ProviderGrants | None = None
+
+    def permits_models(self, models: ModelSelection, legacy: bool) -> bool:
+        if self.providers is None:
+            return not models or legacy
+        return self.providers.permits(models)
 
 
 class Credential(BaseModel):
@@ -119,25 +128,78 @@ def authorize_admin(authorization: Authorization) -> str:
     return credential.principal
 
 
-def collection_grant(
-    credential: Credential, workspace_id: str, collection_id: str, models: ModelSelection = ()
-) -> CollectionGrant | None:
+def _merge_collection(collection_id: str, grants: Iterable[Grant]) -> CollectionGrant | None:
     sources: set[str] = set()
-    for grant in credential.grants:
-        if grant.workspace_id == workspace_id and grant.collection_id == collection_id:
-            if models:
-                if grant.providers is None:
-                    # Only development policies written before roles existed have implicit models.
-                    if "role" in credential.model_fields_set:
-                        continue
-                elif not grant.providers.permits(models):
-                    continue
-            if grant.sources is None:
-                return CollectionGrant(collection_id, None)
-            sources.update(grant.sources)
+    for grant in grants:
+        if grant.sources is None:
+            return CollectionGrant(collection_id, None)
+        sources.update(grant.sources)
     if sources:
         return CollectionGrant(collection_id, tuple(sorted(sources)))
     return None
+
+
+def collection_grant(
+    credential: Credential, workspace_id: str, collection_id: str, models: ModelSelection = ()
+) -> CollectionGrant | None:
+    legacy = "role" not in credential.model_fields_set
+    return _merge_collection(
+        collection_id,
+        (
+            grant
+            for grant in credential.grants
+            if grant.workspace_id == workspace_id
+            and grant.collection_id == collection_id
+            and grant.permits_models(models, legacy)
+        ),
+    )
+
+
+def workspace_collections(credential: Credential, workspace_id: str) -> set[str]:
+    return {
+        grant.collection_id
+        for grant in credential.grants
+        if grant.workspace_id == workspace_id and (grant.sources is None or grant.sources)
+    }
+
+
+def session_scopes(
+    credential: Credential, bearer_token: str
+) -> tuple[list[tuple[str, str]], dict[str, str]]:
+    """Bind the workspace revision to the bearer, principal, role and source/model combinations."""
+    grouped: defaultdict[tuple[str, str, str], list[Grant]] = defaultdict(list)
+    for grant in credential.grants:
+        if grant.sources == []:
+            continue
+        # A legacy development grant with no explicit providers permits any configured alias.
+        providers = grant.providers
+        if providers is None and "role" in credential.model_fields_set:
+            providers = ProviderGrants()
+        permissions = (
+            [
+                sorted(set(providers.embedding)),
+                sorted(set(providers.reranking)),
+                sorted(set(providers.generation)),
+            ]
+            if providers is not None
+            else None
+        )
+        grouped[grant.workspace_id, grant.collection_id, json.dumps(permissions)].append(grant)
+
+    visible: defaultdict[str, list[tuple[str, str, tuple[str, ...] | None]]] = defaultdict(list)
+    scopes = set()
+    for (workspace, collection, permission_key), grants in sorted(grouped.items()):
+        merged = _merge_collection(collection, grants)
+        assert merged is not None
+        visible[workspace].append((collection, permission_key, merged.sources))
+        scopes.add((workspace, collection))
+    key = hmac.digest(bearer_token.encode(), b"ATLAS/session-scope/v2", "sha256")
+    revisions = {}
+    for workspace, grants_by_purpose in visible.items():
+        policy = [workspace, credential.principal, credential.role, grants_by_purpose]
+        encoded = json.dumps(policy, separators=(",", ":")).encode()
+        revisions[workspace] = hmac.digest(key, encoded, "sha256").hex()
+    return sorted(scopes), revisions
 
 
 def authorize_collections(

@@ -19,7 +19,7 @@ curl -fsS http://127.0.0.1:8090/api/v1/ready
 
 Open `http://127.0.0.1:8090/` on the host. A TLS-terminating reverse proxy is required to serve remote clients safely. Set `ATLAS_WEB_PORT` to change the loopback port. The production stack publishes only the web listener. API and web processes run without Linux capabilities, with read-only roots and bounded temporary files. The application connects to an internal database network. The one-shot migration job holds the administrator secret, installs ordered checksum-verified migrations and grants the runtime role its DML permissions. The API can read the migration history. It can insert document/index rows and update the active publication pointer. Migrations run before a new API container serves requests.
 
-The bootstrap creates a random administrator bearer in `$ATLAS_STATE_DIR/bootstrap.token` scoped to workspace `example` and collection `manuals`. Its initial provider grants are empty. The instance can ingest and search lexically without a model. Protect this bearer and both the Docker daemon and host operator account. Issue named credentials before retiring the bootstrap credential. The configuration directory is mounted read-only and supports atomic policy replacement on the host.
+The bootstrap creates a random administrator bearer in `$ATLAS_STATE_DIR/bootstrap.token` scoped to workspace `example` and collection `manuals`. Its initial provider grants are empty. Choose **Connect workspace** in the web console, enter the scoped bearer and select a workspace and collection. The instance can ingest and search lexically without a model. Protect this bearer and both the Docker daemon and host operator account. Issue named credentials before retiring the bootstrap credential. The configuration directory is mounted read-only and supports atomic policy replacement on the host.
 
 Keep the state directory outside the repository and restrict traversal to the operator (mode 0700). Its mounted configuration subtree and individual database password files must be readable by the corresponding non-root container UIDs. The bootstrap sets those files read-only inside the private parent. Never mount the parent into the API. Files containing bearer tokens remain mode 0600 outside the mounted subtree. Compose derives service credentials from secret files at runtime. Environment inspection of running processes is privileged operator access.
 
@@ -27,7 +27,7 @@ For a corporate build proxy, set `ATLAS_BUILD_CA_FILE` to the absolute path of a
 
 ## Identities and model configuration
 
-Grant each credential a role (`reader`, `writer`, `admin`) and an exact list of workspace/collection grants. An optional `sources` list restricts a grant to named documents. Readers can use authorized query surfaces and writers can publish documents and build indexes. Administrators can access operational metrics. Their data access is still scoped. Revocation and expiry apply to subsequent authorization checks. To issue, rotate or revoke using the version-matched host checkout:
+Grant each credential a role (`reader`, `writer`, `admin`) and an exact list of workspace/collection grants. An optional `sources` list restricts a grant to named documents. Readers can use authorized query surfaces and writers can publish documents and build indexes. Administrators can update labels and defaults in **Settings** and access operational metrics. Their data access is still scoped. Revocation and expiry apply to subsequent authorization checks. To issue, rotate or revoke using the version-matched host checkout:
 
 ```bash
 cat > "$ATLAS_STATE_DIR/reader-grants.json" <<'JSON'
@@ -93,7 +93,7 @@ The check fails on fixable high and critical package advisories. A successful re
 
 ## Backup, restore and restart
 
-A logical database dump contains private documents, historical versions, lexical and vector indexes, evaluation results and migration history. Use encrypted, access-controlled storage with an independent copy. Save the same release revision and operator state separately, including current access policies, endpoint bindings, price tables, keys and model artifact identities. A database dump excludes credentials and model volumes. Apply current revocations when restoring an older policy backup. Keep the recovered stack isolated until those checks finish.
+A logical database dump contains private documents, historical versions, lexical and vector indexes, evaluation results, workspace and collection labels, saved workspace defaults and migration history. Use encrypted, access-controlled storage with an independent copy. Save the same release revision and operator state separately, including current access policies, endpoint bindings, price tables, keys and model artifact identities. A database dump excludes credentials and model volumes. Apply current revocations when restoring an older policy backup. Keep the recovered stack isolated until those checks finish.
 
 ```bash
 export COMPOSE_PROJECT_NAME=atlas-production

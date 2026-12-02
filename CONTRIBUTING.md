@@ -22,6 +22,8 @@ The Python check installs the locked development dependencies, runs Ruff, mypy, 
 
 The Python check also verifies both archived Field Manual runs and their published summary. The public benchmark workflow executes the six configurations on two fresh runners and compares their rankings, scores, answers and citations. [Running and auditing evaluations](docs/evaluation/running.md)
 
+Run `./scripts/check-workspace-web.sh` after `npm ci` in `frontend/` to exercise the built application against a disposable migrated PostgreSQL instance. The dedicated browser job covers authentication, upload and failure states, models, historical citations, evaluation comparison and administration. [Fixture and reproduction details](docs/screenshots/workspace/README.md)
+
 ## Pull requests
 
 Work on a feature branch. Include the relevant acceptance IDs, commands and observed outcomes, and identify any gate that still needs a capable runner. Include a regression test for a behaviour change. For dependency changes, update the declaration and regenerate the corresponding lockfile with uv or npm, then repeat the locked install and checks. Keep code, documentation and commit messages in English.

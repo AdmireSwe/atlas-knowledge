@@ -2,7 +2,11 @@
 
 ATLAS Knowledge is an open-source retrieval-augmented generation (RAG) platform in development. Its goal is to let teams index their own documents, retrieve evidence within a workspace’s access rules, and evaluate how retrieval decisions affect answers and citations.
 
-**Self-hosted deployment.** The M6 deployment runs the API, web client and PostgreSQL/pgvector with scoped bearer credentials, structured operational events, readiness checks and a tested recovery command. The M4 evaluation evidence remains available below. The full M5 client and administration integration is a separate gate. [Operator runbook](docs/operations.md) · [Telemetry fields and units](docs/operations/telemetry.md) · [Milestones](specs/roadmap.md)
+**Workspace console.** Explore the measured public benchmark, or connect a bearer credential to manage authorized documents, run retrieval and cited answers, inspect historical passages and compare saved evaluations. The console supports light and dark themes. [Workspace screenshot gallery](docs/screenshots/workspace/README.md) · [Evaluation guide](docs/evaluation/running.md) · [Milestones](specs/roadmap.md)
+
+[![ATLAS workspace overview with Field Manual retrieval and citation metrics](docs/screenshots/workspace/overview-light.png)](docs/screenshots/workspace/README.md)
+
+**Self-hosted deployment.** The M6 deployment runs the API, web client and PostgreSQL/pgvector with scoped bearer credentials, structured operational events, readiness checks and a tested recovery command. The web console uses the same scoped credentials as the API. [Operator runbook](docs/operations.md) · [Telemetry fields and units](docs/operations/telemetry.md) · [Milestones](specs/roadmap.md)
 
 ## Measured retrieval and answer quality
 
@@ -37,7 +41,11 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-The API returns `{"status":"ok"}`. Open the status page at `http://127.0.0.1:5173` or the OpenAPI contract at `http://127.0.0.1:8173/openapi.json`. To point the Vite development proxy at a different API, set `ATLAS_API_ORIGIN` when starting Vite. These two processes run without a database or model credentials. [Example HTTP requests](examples/health.http)
+The API returns `{"status":"ok"}`. Open the workspace console at `http://127.0.0.1:5173` or the OpenAPI contract at `http://127.0.0.1:8173/openapi.json`. To point the Vite development proxy at a different API, set `ATLAS_API_ORIGIN` when starting Vite. These two processes run without a database or model credentials. [Example HTTP requests](examples/health.http)
+
+The overview reads the public Field Manual release directly from the API and works without a credential. For private data, migrate the database and configure a credential as described below, then choose **Connect workspace**. The access token stays in tab memory. A reload or sign-out clears it. Credentials with the `reader` role inspect sources and evaluations. A `writer` can also publish documents and build indexes. An `admin` with a current grant can register display names for granted workspaces and collections and change workspace defaults in Settings. Operators provision new scopes and provider endpoints outside the console. [Workspace contracts](specs/architecture.md#m5-workspace-contracts)
+
+For an isolated demonstration with sample documents and the two measured M4 trials, run `./scripts/check-workspace-web.sh --serve` after installing the frontend dependencies. This starts PostgreSQL, the API, a loopback model fixture and the built client. The launch output identifies the local credential file. [Demonstration and screenshots](docs/screenshots/workspace/README.md)
 
 ## Run the local database
 

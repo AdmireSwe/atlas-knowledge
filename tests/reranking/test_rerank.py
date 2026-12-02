@@ -198,8 +198,14 @@ def test_benchmark_emulator_is_pinned_before_execution(
     monkeypatch.setattr(reranking, "version", lambda _: "fixture")
     monkeypatch.setattr("platform.machine", lambda: "x86_64")
     monkeypatch.setenv("ATLAS_RERANKER_MODEL_FILE", str(tmp_path / "model.zip"))
-    monkeypatch.setenv("ATLAS_RERANKER_X64_QUANT_PRECISION", "1")
     monkeypatch.setenv("ATLAS_BENCHMARK_TINYBERT_QEMU", str(emulator))
+    monkeypatch.delenv("ATLAS_RERANKER_X64_QUANT_PRECISION", raising=False)
+    native = get_reranker("tinybert")
+    assert isinstance(native, LocalCrossEncoder) and native.emulator is None
+    assert native.identity.provider == (
+        "joint-wordpiece-256-v1/onnxruntime-cpu@fixture/tokenizers@fixture"
+    )
+    monkeypatch.setenv("ATLAS_RERANKER_X64_QUANT_PRECISION", "1")
     encoder = get_reranker("tinybert")
     assert "/qemu-7.2.22-Haswell-v1/" in encoder.identity.provider
     with pytest.raises(ProviderUnavailable, match="differs from its pin"):
