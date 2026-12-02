@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "dataset_id": "reading-room",
+  "revision": 1,
+  "split": "development",
+  "license": "Apache-2.0",
+  "provenance": "Fictional reading room procedures, questions, evidence excerpts and exhaustive relevance judgments authored for ATLAS Knowledge.",
+  "sha256": {
+    "corpus.json": "2e152c47feb752d11a72def11eab9c131acdc52238ebb18b0b39da9d8ba16ca2",
+    "queries.json": "53b77f3c6bf6526c7901ae9904d0b4d8a9edc0cca5cce16e23b76d59beb8d682"
+  }
+}

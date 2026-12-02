@@ -1,0 +1,17 @@
+{
+  "hold-duration": {
+    "question": "How long is a reservation kept after the reader is notified?",
+    "judgments": {"hold-shelf": 2, "pickup-desk": 1, "periodicals": 0},
+    "evidence": {"hold-shelf": "through two open days after its arrival notice"}
+  },
+  "collection-id": {
+    "question": "Which identifier does the reader give when collecting a reserved book?",
+    "judgments": {"hold-shelf": 1, "pickup-desk": 2, "periodicals": 0},
+    "evidence": {"pickup-desk": "the reader gives the arrival notice number"}
+  },
+  "bundle-size": {
+    "question": "How many issues must accumulate before a serial goes for binding?",
+    "judgments": {"hold-shelf": 0, "pickup-desk": 0, "periodicals": 2},
+    "evidence": {"periodicals": "after twelve issues have accumulated"}
+  }
+}

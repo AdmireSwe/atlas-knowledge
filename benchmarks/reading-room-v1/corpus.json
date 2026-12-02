@@ -1,0 +1,14 @@
+{
+  "hold-shelf": {
+    "title": "Hold shelf procedure",
+    "text": "A reserved volume stays on the hold shelf through two open days after its arrival notice. At closing on the second open day, return an unclaimed volume to the stacks."
+  },
+  "pickup-desk": {
+    "title": "Desk collection",
+    "text": "At pickup, the reader gives the arrival notice number to the desk attendant. The attendant records the collection before removing the volume from the hold shelf."
+  },
+  "periodicals": {
+    "title": "Binding serials",
+    "text": "Send a serial to the binder after twelve issues have accumulated. Keep a paper slip listing the issue numbers inside the bundle until it comes back."
+  }
+}

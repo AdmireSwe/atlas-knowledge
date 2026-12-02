@@ -1,0 +1,10 @@
+# Start the API using the README quickstart. Run these requests in an HTTP file client.
+@origin = http://127.0.0.1:8173
+
+### Process liveness
+GET {{origin}}/api/v1/health
+Accept: application/json
+
+### Machine-readable API contract
+GET {{origin}}/openapi.json
+Accept: application/json

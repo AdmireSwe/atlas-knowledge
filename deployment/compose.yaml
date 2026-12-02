@@ -1,0 +1,31 @@
+name: atlas-knowledge
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.2-pg17@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
+    environment:
+      POSTGRES_DB: atlas
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: ${ATLAS_DB_PASSWORD:?Set a local database password in .env}
+    ports:
+      - target: 5432
+        published: "${ATLAS_DB_PORT:-5432}"
+        host_ip: 127.0.0.1
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    configs:
+      - source: enable-vector
+        target: /docker-entrypoint-initdb.d/10-vector.sql
+        mode: 0444
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "atlas", "-d", "atlas"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db-data:
+
+configs:
+  enable-vector:
+    content: CREATE EXTENSION IF NOT EXISTS vector;
