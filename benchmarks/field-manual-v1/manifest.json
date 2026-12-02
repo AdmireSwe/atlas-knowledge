@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "dataset_id": "field-manual",
+  "revision": 1,
+  "license": "Apache-2.0",
+  "provenance": "Original fictional workshop documents, questions and initial judgments authored for ATLAS Knowledge by a Codex AI agent. A second Codex AI agent independently graded the full split-local pools. The two agents adjudicated differences before held-out benchmarking. See the digest-pinned review.json for both ballots, the rubric and decisions.",
+  "sha256": {
+    "corpus.json": "53447d3f4bc18c52f4d2ef12b44ab9f9a6d4e8df6a40dad5c410e28144ba809c",
+    "queries.json": "a726701c924a724cc9f3d0e6601d4a028002c73fcb342d4d4b28dc0014885503",
+    "review.json": "adcef9efc2da68bd21c1aa62fa89b3293c89e4c17218fe5b7d39a9f84abb9fbb"
+  }
+}

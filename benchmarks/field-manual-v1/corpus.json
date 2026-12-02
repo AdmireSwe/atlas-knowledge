@@ -1,0 +1,218 @@
+{
+  "d-banner-rail": {
+    "title": "Courtyard pennants: hanging rail",
+    "family": "banners",
+    "split": "development",
+    "text": "The courtyard crew works from a numbered drawing of the pennant rail. A flag that looks balanced from the ground can still rub against the brick when the opening doors draw air through the court. For the AZ-14 pennant, leave two empty hooks between its brass ring and the left wall. The steward checks that gap after every rehanging and initials the bay on the drawing. Rings with cracked stitching go back to the sewing room with a paper tag."
+  },
+  "d-banner-box": {
+    "title": "Courtyard pennants: return to storage",
+    "family": "banners",
+    "split": "development",
+    "text": "At the end of the display, lay each pennant on clean packing paper and record its rail bay beside the inventory number. Wind the fabric around a card sleeve, starting at its free end so the brass ring remains visible. The return box has long channels for rolled flags and a shallow tray for loose tags. The sewing room receives a copy of the list when repairs are requested. The storage sheet describes packing arrangements only."
+  },
+  "d-map-key": {
+    "title": "Raised maps: orientation mark",
+    "family": "maps",
+    "split": "development",
+    "text": "The map room lends raised route diagrams to visitors who read them by touch. A corner fix helps a reader find the diagram's starting edge even when a volunteer has set the board down sideways. A clipped lower-right corner shows which way to hold the raised map. Street names sit on a separate strip along the base. Before returning a board to its rack, the volunteer checks that the strip still matches its engraved town name."
+  },
+  "d-map-rack": {
+    "title": "Raised maps: loan ledger",
+    "family": "maps",
+    "split": "development",
+    "text": "Map boards are lent for a visit and returned through the quiet entrance. The volunteer copies the engraved town and the visitor's loan number onto a reusable card. Returning the card to its matching rack slot closes the loan. A raised street map with a damaged label stays on the orange shelf until the label is replaced. Oversize diagrams occupy the lowest slots so a volunteer can slide them out without reaching overhead."
+  },
+  "d-potter-woad": {
+    "title": "Glaze library: blue sample index",
+    "family": "clay",
+    "split": "development",
+    "text": "The pottery studio stores fired sample tiles in drawers by glaze series. The blue sample named Woad belongs in drawer B7. Its paper registration slip records the firing date and the base clay separately from the glaze name. Volunteers compare the slip with the maker's pencil mark on the back of the tile. The list is an index to these physical samples and makes no prediction about how a fresh batch will appear after firing."
+  },
+  "d-potter-loan": {
+    "title": "Glaze library: sample loans",
+    "family": "clay",
+    "split": "development",
+    "text": "Each time a potter removes a sample tile from the library, a wooden counter takes its place. The loan desk stamps the counter with the borrower's return day. A slip folded around the tile protects the pencil marks on its back during transport between studios. Glazes may share the same shade after firing, so the desk uses the inscribed sample name to close the loan when the maker brings the tile back."
+  },
+  "d-seats-floor": {
+    "title": "Workshop theatre: floor admissions",
+    "family": "theatre",
+    "split": "development",
+    "text": "The workshop theatre uses paper tickets for its daytime rehearsal. Floor tickets admit visitors through the blue door beside the mural. A volunteer compares the session mark with the date on the wall calendar before taking the stub. Floor and balcony visitors sit in different blocks and cannot exchange places during the break. The ticket colour marks a price band and does not indicate which entrance the visitor needs."
+  },
+  "d-seats-balcony": {
+    "title": "Workshop theatre: balcony admissions",
+    "family": "theatre",
+    "split": "development",
+    "text": "The west stair is narrow enough that the balcony group gathers separately before admission. Balcony tickets admit visitors through the white door facing the fountain. The usher escorts the group upstairs after checking the session marks. The rehearsal ticket office issues floor tickets at the same counter, but those visitors use the route printed on the floor admission notice. A balcony visitor may wait on the bench outside the white door."
+  },
+  "d-clock-master": {
+    "title": "Clock exhibition: reference instrument",
+    "family": "timepieces",
+    "split": "development",
+    "text": "The exhibition includes mechanical clocks that ring several minutes apart. For the published tour schedule the guide uses the unadorned regulator beside the cloakroom. Its minute hand is easy to read from the doorway and its card is signed by the exhibition keeper. The decorative clock above the counter attracts attention but has deliberately been left on its old workshop setting. Groups assemble before the regulator reaches the scheduled minute."
+  },
+  "d-clock-chimes": {
+    "title": "Clock exhibition: listening cards",
+    "family": "timepieces",
+    "split": "development",
+    "text": "Some exhibition clocks sound a series of bells at the quarter hour while others strike only once. The guide hands out listening cards with a blank grid for the visitor's observations. A keeper writes the instrument's exhibition number above the grid so that two visitors can compare notes later. The grid contains no timetable for the walking tour. Cards with observations from several instruments are filed in the listening cabinet."
+  },
+  "d-print-proof": {
+    "title": "Print room: proof comparison",
+    "family": "press",
+    "split": "development",
+    "text": "A printmaker brings a trial impression to the north window for the colour comparison. The master swatch stays underneath an opaque cover until the moment of inspection. After the comparison, the printer writes the ink batch on the back of the proof and sets it on the drying shelf. The room holds comparison sessions when daylight is available. The steward records unsuitable light as a cancelled session in the workshop diary."
+  },
+  "d-print-orders": {
+    "title": "Print room: order envelopes",
+    "family": "press",
+    "split": "development",
+    "text": "The press desk receives a separate order envelope for each edition. An envelope lists the paper stock, the number of requested impressions and the destination cabinet. Trial proofs travel with the envelope during production so corrections stay with the order. The printmaker signs off the final sheet after checking the ink batch and paper size. Paper and ink are supplied by the workshop from stores recorded in a separate account."
+  },
+  "h-route-ferry": {
+    "title": "Dispatch service: violet transfer docket",
+    "family": "dispatch",
+    "split": "held_out",
+    "text": "On market days, baskets of exhibition leaflets reach the quay in sealed canvas sacks. The dispatcher takes a violet docket from the wall pocket before sending a sack to the boat. For docket code QUAY-72, hand the duplicate to the ferry clerk in the west booth. The original travels with the sack until the receiving desk records its arrival. Staff should keep the booth copy dry because the pencilled sack number cannot be read through wet paper."
+  },
+  "h-route-return": {
+    "title": "Dispatch service: unfinished dockets",
+    "family": "dispatch",
+    "split": "held_out",
+    "text": "The dispatch office keeps unfinished ferry dockets apart from the accounts for delivered sacks. At closing time the office worker moves every unsigned original into the striped folder and notes the date on its tab. The boat crew checks the folder when it brings back a receiving slip on the next crossing. A violet duplicate filed at the quay is evidence of handover only. The dispatch office never treats that duplicate as a receiving signature."
+  },
+  "h-seed-drawer": {
+    "title": "Cabinet room: shifting sample trays",
+    "family": "drawers",
+    "split": "held_out",
+    "text": "The cabinet room lends wooden specimen drawers to the sketching class. Pulling a laden drawer across a polished table can leave two dark lines in the finish. Before moving a filled tray, slip the square of green felt underneath it. The felt travels with the drawer until the class has finished arranging its objects. At the end of the class, the steward checks the tray against its contents card and returns the felt to its hook beside the cabinet."
+  },
+  "h-seed-liner": {
+    "title": "Cabinet room: loose object dividers",
+    "family": "drawers",
+    "split": "held_out",
+    "text": "The drawing collection includes shells, beads and small pieces of carved wood. Card dividers inside a sample tray keep the objects from rolling into one another. The steward replaces a divider with a clean folded strip whenever its old crease softens. The small contents card sits in a clear pocket on the front of the wooden drawer. Before a class, the steward checks that the compartments contain exactly the groups of objects named on that card."
+  },
+  "h-press-spine": {
+    "title": "Letterpress case: the spine",
+    "family": "spines",
+    "split": "held_out",
+    "text": "In the letterpress annex the word spine appears on the case maker's drawing. The spine is the fixed central divider separating the two banks of type compartments. The printer measures outwards from this divider when replacing a broken partition. A handwritten note glued beneath the case calls it a structural member of the drawer. It never leaves the case with a printed sheet or a finished volume."
+  },
+  "h-bind-spine": {
+    "title": "Bindery table: the spine",
+    "family": "spines",
+    "split": "held_out",
+    "text": "On the bindery table the foreman uses the word spine when describing the shape of the volume. The spine is the folded, sewn edge of the gathered pages where the cover attaches. The foreman lays a paper strip along this edge to check the fit before covering the book. Each strip carries the job number in pencil. It is discarded after the cover has dried because a strip from a different volume can have the same apparent width."
+  },
+  "h-roof-notice": {
+    "title": "Roof reading session: door notice",
+    "family": "roof",
+    "split": "held_out",
+    "text": "The roof reading session runs on the first Saturday of the month. A signed door notice issued for the June session says the roof opens at ten in the morning. The notice carries the current season stamp and the roof coordinator's initials. Visitors usually gather under the awning until a volunteer opens the stair door. The paper has no revision number and offers no rule for resolving a difference with another notice for the same session."
+  },
+  "h-roof-desk": {
+    "title": "Roof reading session: desk circular",
+    "family": "roof",
+    "split": "held_out",
+    "text": "The desk circular for the same June roof reading session says the roof opens at eleven in the morning. It carries the current season stamp and the roof coordinator's initials, just as the door notice does. The circular was distributed to the desk volunteers with their session register. Neither a cancellation nor a later effective date is printed on it. The volunteers file conflicting instructions together for the coordinator to reconcile."
+  },
+  "h-sound-trim": {
+    "title": "Listening archive: azimuth reference",
+    "family": "recording",
+    "split": "held_out",
+    "text": "The listening archive uses an alignment reel before copying an interview from its demonstration deck. The azimuth reference is the continuous 8 kHz tone in the second band of the alignment reel. The technician records the band number on the session card before switching to the speech reel. The first band carries a spoken identification phrase. The two bands occupy separate positions so that the spoken phrase can identify the reel without being mistaken for the reference signal."
+  },
+  "h-sound-label": {
+    "title": "Listening archive: tape box sequence",
+    "family": "recording",
+    "split": "held_out",
+    "text": "A returned interview reel goes into a box with a strip of paper beneath the lid. The strip gives the session number, the speaker's chosen display name and the position of the opening phrase. Archive volunteers use the first spoken phrase to confirm that the tape matches the box. Alignment reels sit on a separate shelf behind the copying desk. Their technical reference bands are indexed on the session cards used by the technician."
+  },
+  "h-tent-desk": {
+    "title": "Awning collection: release counter",
+    "family": "awning",
+    "split": "held_out",
+    "text": "A group booking the striped awning collects two pieces from different counters. At the release counter, show the apricot booking slip to collect the rolled canopy. The assistant checks the slip against the booking date and records the fabric roll number. The team carries the roll to the assembly space in its cotton sleeve. The release counter records only fabric rolls. The pole store has its own record for the second part of the booking."
+  },
+  "h-tent-poles": {
+    "title": "Awning collection: pole store",
+    "family": "awning",
+    "split": "held_out",
+    "text": "The pole store prepares a tied bundle for every striped awning booking. At the pole store, exchange the round wooden tally for the bundle of poles. The tally hangs beside the empty rack while the bundle is in use, showing which set must come back. When the poles return, the assistant checks their marked ends before releasing the tally. Canopy cloth is packed elsewhere and never occupies a slot in the pole rack."
+  },
+  "h-glass-bell": {
+    "title": "Pavilion desk: cracked call bell",
+    "family": "signal",
+    "split": "held_out",
+    "text": "The pavilion normally summons its guide by ringing a small glass bell at the entrance. During the repair period, the pavilion guide responds to a raised yellow card in the entrance window. The host lowers the card once the guide acknowledges it from the courtyard. This temporary arrangement lets the guide finish a conversation without missing a visitor who has just arrived. The host enters the guide's response time on the daily desk sheet."
+  },
+  "h-glass-clean": {
+    "title": "Pavilion desk: closing inventory",
+    "family": "signal",
+    "split": "held_out",
+    "text": "Before closing the pavilion, the host empties the lost-property basket and checks the collection of desk objects. The entrance bell, spare pencils and guide register each have a labelled place on the back shelf. Objects awaiting repair remain on the list with a short condition note beside their names. The host passes the completed inventory to the next day's guide. The sheet accounts for the objects and does not prescribe how to summon staff."
+  },
+  "h-key-stencil": {
+    "title": "Stencil room: master outline",
+    "family": "stencils",
+    "split": "held_out",
+    "text": "Stencil makers keep a flat master under a clear sheet when copying a design. The corner label BRUME-9 identifies the pattern whose outline is traced with a silver pencil. The maker writes the copy number outside the outline so it cannot be confused with a cutting mark. Once the copy has been checked at the window, the master returns to its flat envelope. The room keeps a separate envelope for each design even if two shapes differ only at a corner."
+  },
+  "h-key-sleeve": {
+    "title": "Stencil room: envelope stock",
+    "family": "stencils",
+    "split": "held_out",
+    "text": "The stencil room orders stiff envelopes in three widths. The stock keeper chooses an envelope wide enough for a master to slide in without bending the corners. A copy number belongs on a working sheet; the design label belongs on the envelope flap. The worktable has a rack for completed copies and a tray for used pencils. The supplier bills the studio for envelopes by the pack and leaves a delivery slip in the outer carton."
+  },
+  "h-lens-fog": {
+    "title": "Projection booth: fogged lens case",
+    "family": "optics",
+    "split": "held_out",
+    "text": "A lens brought into the warm projection booth can cloud inside its travelling case. The booth keeper leaves the closed lens case on the low cork shelf until its temperature matches the room. Opening it too soon lets the warm air meet the cold glass. The keeper notes the arrival time on a reusable tag and waits for the case thermometer to settle before unpacking. The tag is removed before the lens goes back to the projection bench."
+  },
+  "h-lens-log": {
+    "title": "Projection booth: lending case",
+    "family": "optics",
+    "split": "held_out",
+    "text": "Projection lenses travel between the booth and the teaching room in numbered cases. The borrower signs for the case number even when the same glass has been loaned before. A support ring in the case keeps the lens centred on the journey. When a case comes back, the keeper checks its latch and compares its number with the entry in the lending book. The lending book records custody and dates, while a separate tag records changes of temperature."
+  },
+  "h-dye-warp": {
+    "title": "Weaving school: workshop vocabulary",
+    "family": "weaving",
+    "split": "held_out",
+    "text": "At the weaving school the term selvedge identifies the woven edge formed where the weft turns back into the cloth. Tutors leave this edge visible on the teaching samples so students can follow the path of a single thread. A frayed cut edge is shown on a separate mount for comparison. The sample card lists the fibre used in both directions. It also names the tutor who prepared the mount for the school's vocabulary drawer."
+  },
+  "h-dye-weft": {
+    "title": "Weaving school: shuttle cards",
+    "family": "weaving",
+    "split": "held_out",
+    "text": "The shuttle card records the colour of the yarn that crosses a sample from side to side. Before a visitor uses the demonstration loom, a tutor compares the spool label with that card. Each time the weft changes colour, the tutor makes a short pencil stroke in the margin. The card stays with the mounted cloth after weaving so that a later class can reconstruct the order of the colours. It records yarn changes without defining the finished edges."
+  },
+  "h-quilt-label": {
+    "title": "Quilt loan: outward receipt",
+    "family": "quilts",
+    "split": "held_out",
+    "text": "When the travelling quilt leaves the teaching collection, the lender records the seal number from the blue transit pouch. The seal number goes in the upper box on the outward receipt. The lender retains a carbon copy with the quilt's condition photographs. A second form waits at the receiving gallery and will be completed after the pouch has been opened. The two galleries use different identifiers because only the unopened pouch carries the transit seal."
+  },
+  "h-quilt-receive": {
+    "title": "Quilt loan: arrival ledger",
+    "family": "quilts",
+    "split": "held_out",
+    "text": "At the receiving gallery the registrar lifts the quilt from its pouch and reads the stitched inventory number along the lining. The stitched inventory number goes in the arrival ledger. The registrar then compares the quilt with its condition photographs under the inspection light. A courier's signature closes the transport entry, while the inventory number links the arrival entry to the gallery catalogue. The pouch is stored apart from the displayed quilt."
+  },
+  "h-pier-count": {
+    "title": "Landing office: visitor tokens",
+    "family": "visitors",
+    "split": "held_out",
+    "text": "At the public landing, groups entering the waterside exhibit receive one clay token per visitor. On departure, the guide returns the tokens to a divided counting tray. The tally clerk records each complete group on the daily sheet and notes unmatched tokens in the margin. The daily sheet contains attendance counts and the guide's initials. The landing office does not collect the names of individual visitors or record what they paid for travel."
+  },
+  "h-pier-fares": {
+    "title": "Landing office: ticket display",
+    "family": "visitors",
+    "split": "held_out",
+    "text": "A glass case at the public landing displays paper tickets from former boat services. Some show old fares, while others carry only a route name and a printed serial number. The case label warns visitors that the tickets are historical objects. The current operator supplies its own travel information separately. Volunteers at the landing can identify the printer's mark for the tour but have no current passenger price list in the display file."
+  }
+}

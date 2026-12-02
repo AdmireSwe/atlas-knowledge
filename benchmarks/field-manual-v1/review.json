@@ -1,0 +1,316 @@
+{
+  "judgment_revision": 1,
+  "reviewed_on": "2026-12-02",
+  "pool": "Each question was judged against every document in its split. In the compact ballots below, unlisted eligible documents are grade 0.",
+  "rubric": "Independently grade every document in the question's split using its title and text. Grade 2 if a passage gives the requested fact, or gives one of the expressly requested parts of a multi-part, disambiguation or contradiction question. Grade 1 for material that supplies useful context for this specific question without supplying a requested fact. Grade 0 for incidental word overlap or unrelated material. An unanswerable question may have topical 1s but no 2s. Treat the manuals as the only evidence. An absent price is not itself a price. Use the same rule for all families; a shared family name alone does not establish topical relevance. For each question return sets of grade-2 and grade-1 source IDs; every other eligible document is assigned 0. Review before consulting first-pass labels, results, model predictions or retrieval scores.",
+  "provenance": "The ATLAS Knowledge Codex dataset-author agent wrote the fictional documents, questions, initial grades and verbatim excerpts for this benchmark. A separate Codex evaluation agent read an unlabelled packet containing the documents, questions and rubric. The second reviewer submitted a complete independent ballot without access to the first grades or any retrieval results. Both reviewers are AI agents; there was no human labelling or external expert review.",
+  "author_ballot": {
+    "d01": {
+      "1": [
+        "d-banner-box"
+      ],
+      "2": [
+        "d-banner-rail"
+      ]
+    },
+    "d02": {
+      "1": [],
+      "2": [
+        "d-map-key"
+      ]
+    },
+    "d03": {
+      "1": [
+        "d-potter-loan"
+      ],
+      "2": [
+        "d-potter-woad"
+      ]
+    },
+    "d04": {
+      "1": [],
+      "2": [
+        "d-seats-floor",
+        "d-seats-balcony"
+      ]
+    },
+    "d05": {
+      "1": [
+        "d-clock-chimes"
+      ],
+      "2": [
+        "d-clock-master"
+      ]
+    },
+    "d06": {
+      "1": [
+        "d-print-proof",
+        "d-print-orders"
+      ],
+      "2": []
+    },
+    "h01": {
+      "1": [
+        "h-route-return"
+      ],
+      "2": [
+        "h-route-ferry"
+      ]
+    },
+    "h02": {
+      "1": [],
+      "2": [
+        "h-seed-drawer"
+      ]
+    },
+    "h03": {
+      "1": [],
+      "2": [
+        "h-press-spine",
+        "h-bind-spine"
+      ]
+    },
+    "h04": {
+      "1": [],
+      "2": [
+        "h-roof-notice",
+        "h-roof-desk"
+      ]
+    },
+    "h05": {
+      "1": [
+        "h-sound-label"
+      ],
+      "2": [
+        "h-sound-trim"
+      ]
+    },
+    "h06": {
+      "1": [],
+      "2": [
+        "h-tent-desk",
+        "h-tent-poles"
+      ]
+    },
+    "h07": {
+      "1": [
+        "h-glass-clean"
+      ],
+      "2": [
+        "h-glass-bell"
+      ]
+    },
+    "h08": {
+      "1": [
+        "h-key-sleeve"
+      ],
+      "2": [
+        "h-key-stencil"
+      ]
+    },
+    "h09": {
+      "1": [
+        "h-lens-log"
+      ],
+      "2": [
+        "h-lens-fog"
+      ]
+    },
+    "h10": {
+      "1": [
+        "h-dye-weft"
+      ],
+      "2": [
+        "h-dye-warp"
+      ]
+    },
+    "h11": {
+      "1": [],
+      "2": [
+        "h-quilt-label",
+        "h-quilt-receive"
+      ]
+    },
+    "h12": {
+      "1": [
+        "h-pier-fares",
+        "h-pier-count"
+      ],
+      "2": []
+    }
+  },
+  "independent_ballot": {
+    "d01": {
+      "2": [
+        "d-banner-rail"
+      ],
+      "1": []
+    },
+    "d02": {
+      "2": [
+        "d-map-key"
+      ],
+      "1": []
+    },
+    "d03": {
+      "2": [
+        "d-potter-woad"
+      ],
+      "1": []
+    },
+    "d04": {
+      "2": [
+        "d-seats-floor",
+        "d-seats-balcony"
+      ],
+      "1": []
+    },
+    "d05": {
+      "2": [
+        "d-clock-master"
+      ],
+      "1": [
+        "d-clock-chimes"
+      ]
+    },
+    "d06": {
+      "2": [],
+      "1": [
+        "d-print-orders"
+      ]
+    },
+    "h01": {
+      "2": [
+        "h-route-ferry"
+      ],
+      "1": [
+        "h-route-return"
+      ]
+    },
+    "h02": {
+      "2": [
+        "h-seed-drawer"
+      ],
+      "1": []
+    },
+    "h03": {
+      "2": [
+        "h-press-spine",
+        "h-bind-spine"
+      ],
+      "1": []
+    },
+    "h04": {
+      "2": [
+        "h-roof-notice",
+        "h-roof-desk"
+      ],
+      "1": []
+    },
+    "h05": {
+      "2": [
+        "h-sound-trim"
+      ],
+      "1": [
+        "h-sound-label"
+      ]
+    },
+    "h06": {
+      "2": [
+        "h-tent-desk",
+        "h-tent-poles"
+      ],
+      "1": []
+    },
+    "h07": {
+      "2": [
+        "h-glass-bell"
+      ],
+      "1": []
+    },
+    "h08": {
+      "2": [
+        "h-key-stencil"
+      ],
+      "1": []
+    },
+    "h09": {
+      "2": [
+        "h-lens-fog"
+      ],
+      "1": [
+        "h-lens-log"
+      ]
+    },
+    "h10": {
+      "2": [
+        "h-dye-warp"
+      ],
+      "1": [
+        "h-dye-weft"
+      ]
+    },
+    "h11": {
+      "2": [
+        "h-quilt-label",
+        "h-quilt-receive"
+      ],
+      "1": []
+    },
+    "h12": {
+      "2": [],
+      "1": [
+        "h-pier-fares",
+        "h-pier-count"
+      ]
+    }
+  },
+  "agreement_before_adjudication": {
+    "eligible_pairs": 360,
+    "exact_agreements": 355,
+    "direct_relevance_agreements": 360
+  },
+  "adjudication": [
+    {
+      "query_id": "d01",
+      "document_id": "d-banner-box",
+      "author_grade": 1,
+      "reviewer_grade": 0,
+      "final_grade": 0,
+      "reason": "The return procedure records a bay after display. It provides no information that helps to determine the spacing during installation."
+    },
+    {
+      "query_id": "d03",
+      "document_id": "d-potter-loan",
+      "author_grade": 1,
+      "reviewer_grade": 0,
+      "final_grade": 0,
+      "reason": "The borrowing procedure tracks checked-out pieces. It gives no guidance for locating the named sample in a drawer."
+    },
+    {
+      "query_id": "d06",
+      "document_id": "d-print-proof",
+      "author_grade": 1,
+      "reviewer_grade": 0,
+      "final_grade": 0,
+      "reason": "The proof mentions an ink batch for colour control but gives no purchasing or pricing context. The separate order/account document remains grade 1."
+    },
+    {
+      "query_id": "h07",
+      "document_id": "h-glass-clean",
+      "author_grade": 1,
+      "reviewer_grade": 0,
+      "final_grade": 0,
+      "reason": "A closing inventory of objects helps track custody and repairs but provides no information about the temporary signal used by the host."
+    },
+    {
+      "query_id": "h08",
+      "document_id": "h-key-sleeve",
+      "author_grade": 1,
+      "reviewer_grade": 0,
+      "final_grade": 0,
+      "reason": "Envelope and pencil storage do not help identify the tool specified for tracing this design."
+    }
+  ],
+  "freeze": "Before held-out execution the two reviewers agreed on all five listed decisions, with no unresolved pairs. The queries file contains the resulting complete judgments and original verified grade-2 excerpts."
+}
