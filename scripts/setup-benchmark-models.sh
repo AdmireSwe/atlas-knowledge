@@ -23,6 +23,8 @@ tokenizer_sha=be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037
 tinybert_sha=752eddf1c5ece3c5e6115e9ab52eb3b16436bbf9b3a091cbb62b5b8eadc47105
 qwen_sha=f1ad9d1174ce6ab47b584d522634c47e411b75bffdffd9a4e106e21e882392e5
 llama_sha=1acbf4a98ef27642f09b121def84144dde77b773f1dd6bfd6f131a370c81f7cf
+cpu_backend=libggml-cpu-haswell.so
+cpu_sha=43c3aacfcd1c059f79c55500c461ebad66d90f97a6a2a7f01aa79f19a9338928
 oras_sha=6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64
 minilm_revision=5641a7880f40ebf4035d05e60c5f9b7a9c272c84
 
@@ -77,8 +79,12 @@ if ! verified "$model_dir/$qwen" "$qwen_sha" && [[ -z $cache_dir || ! -f $cache_
     tar -xzf "$model_dir/$oras_archive" -C "$scratch_dir/oras" oras
 fi
 acquire "$qwen" "$qwen_sha" "oci:registry-1.docker.io/ai/qwen2.5@sha256:$qwen_sha"
-mkdir -p -- "$scratch_dir/llama"
-unzip -oq "$model_dir/llama.zip" -d "$scratch_dir/llama"
+# b6800 picks the highest-scoring CPU plugin in the executable directory or cwd.
+# Give both searches the same fresh directory with one AVX2 backend on every host.
+llama_dir=$(mktemp -d "$scratch_dir/llama-XXXXXXXX")
+unzip -jq "$model_dir/llama.zip" build/bin/{llama-server,libmtmd.so,libllama.so,libggml.so,libggml-base.so} \
+    "build/bin/$cpu_backend" -d "$llama_dir"
+verified "$llama_dir/$cpu_backend" "$cpu_sha" || { echo "Invalid llama.cpp CPU kernel" >&2; exit 1; }
 
 # Keep the endpoint stable across independent runs. Fail if another process owns it.
 port=18854
@@ -88,10 +94,13 @@ with socket.socket() as sock:
     sock.bind(("127.0.0.1", int(sys.argv[1])))
 PY
 qwen_revision=qwen2.5-0.5b-f16-f1ad9d1174ce
-nohup "$scratch_dir/llama/build/bin/llama-server" -m "$model_dir/$qwen" --alias "$qwen_revision" \
-    --host 127.0.0.1 --port "$port" --threads 3 --threads-batch 3 --ctx-size 4096 \
-    --parallel 1 --n-gpu-layers 0 --seed 42 --no-webui \
-    </dev/null >"$scratch_dir/generator.log" 2>&1 &
+(
+    cd -- "$llama_dir"
+    unset GGML_BACKEND_PATH
+    exec nohup ./llama-server -m "$model_dir/$qwen" --alias "$qwen_revision" \
+        --host 127.0.0.1 --port "$port" --threads 1 --threads-batch 1 --ctx-size 4096 \
+        --parallel 1 --n-gpu-layers 0 --seed 42 --no-webui
+) </dev/null >"$scratch_dir/generator.log" 2>&1 &
 server_pid=$!
 # A provisioning failure must release the server started by this invocation.
 trap 'kill "$server_pid" 2>/dev/null || true' EXIT
@@ -108,13 +117,19 @@ done
 curl --noproxy '*' --fail --silent --max-time 5 "http://127.0.0.1:$port/v1/models" |
     python3 -c 'import json,sys; assert any(row["id"] == sys.argv[1] for row in json.load(sys.stdin)["data"])' "$qwen_revision"
 
+if ! grep -Fq " $llama_dir/$cpu_backend" "/proc/$server_pid/maps"; then
+    echo "The benchmark generator did not load the pinned AVX2 kernel." >&2
+    exit 1
+fi
+echo "llama.cpp b6800 loaded $cpu_backend ($cpu_sha), 1 inference thread, seed 42."
+
 python3 - "$scratch_dir" "$minilm_revision" "$spacy_sha" "$graph_sha" "$tokenizer_sha" \
-    "$tinybert_sha" "$qwen_sha" "$llama_sha" "$port" "$qwen_revision" <<'PY'
+    "$tinybert_sha" "$qwen_sha" "$llama_sha" "$cpu_backend" "$cpu_sha" "$port" "$qwen_revision" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-scratch, revision, spacy, graph, tokenizer, tinybert, qwen, llama, port, qwen_revision = sys.argv[1:]
+scratch, revision, spacy, graph, tokenizer, tinybert, qwen, llama, kernel, kernel_sha, port, qwen_revision = sys.argv[1:]
 store = Path(scratch)
 artifacts = store / "artifacts"
 
@@ -132,7 +147,8 @@ save("generation.json", {"profiles": {"qwen": {"kind": "openai-compatible", "mod
 save("models.json", {
     "spacy_sha256": spacy, "minilm_graph_sha256": graph, "minilm_tokenizer_sha256": tokenizer,
     "tinybert_sha256": tinybert, "qwen_weights_sha256": qwen, "llama_binary_archive_sha256": llama,
-    "llama_release": "b6800", "context_tokens": 4096, "threads": 3,
+    "llama_cpu_kernel": kernel, "llama_cpu_kernel_sha256": kernel_sha,
+    "llama_release": "b6800", "context_tokens": 4096, "threads": 1, "seed": 42,
 })
 PY
 

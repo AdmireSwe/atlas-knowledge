@@ -22,6 +22,9 @@ The released PostgreSQL index snapshot has SHA-256 `c22f86a5de6f5b892486887f758d
 
 Use a clean checkout, Linux x86-64 with AVX2, Python 3.12, uv and Docker with the Compose plugin. Provisioning needs network access and disk space for the pinned spaCy, MiniLM, TinyBERT and Qwen models. On a pull request, the first job starts with an empty database, ingests all source texts, computes all three embedding indexes and uploads its new snapshot as part of `field-manual-primary`. A second Ubuntu runner downloads that artifact, verifies its checksum and restores it into a fresh volume, preserving the IDs that break score ties. Both jobs submit all 72 query/variant requests to the production API. `field-manual-repeat` contains the second trial’s evidence. [Workflow definition](../../.github/workflows/public-benchmark.yml)
 
+Fresh public trials run the pinned b6800 llama.cpp binary with its Haswell AVX2 CPU kernel, one inference and prompt-processing thread, one slot and seed 42. The provisioning script checks which kernel the server actually mapped. Its SHA-256, filename and inference settings appear in `environment.model_provisioning`. This fixes the kernel choice across x86-64 runner generations. The archived M4 runs retain their recorded settings.
+
+
 ```bash
 study_dir=$(mktemp -d)
 ./scripts/setup-benchmark-models.sh "$study_dir/models"

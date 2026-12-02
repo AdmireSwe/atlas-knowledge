@@ -37,16 +37,28 @@ def model_manifest(path: Path) -> dict[str, Any]:
         "tinybert",
         "qwen_weights",
         "llama_binary_archive",
+        "llama_cpu_kernel",
     )
     fields = {a + "_sha256" for a in assets}
-    if set(raw) != fields | {"llama_release", "context_tokens", "threads"}:
+    if set(raw) != fields | {
+        "llama_release",
+        "llama_cpu_kernel",
+        "context_tokens",
+        "threads",
+        "seed",
+    }:
         raise ValueError("Unexpected public provisioning fields.")
     if any(
         not isinstance(raw[k], str) or not re.fullmatch(r"[a-f0-9]{64}", raw[k]) for k in fields
     ):
         raise ValueError("Expected artifact SHA-256.")
-    if raw["llama_release"] != "b6800" or any(
-        type(raw[k]) is not int or not 1 <= raw[k] <= 131072 for k in ("context_tokens", "threads")
+    if (
+        raw["llama_release"] != "b6800"
+        or raw["llama_cpu_kernel"] != "libggml-cpu-haswell.so"
+        or raw["context_tokens"] != 4096
+        or type(raw["threads"]) is not int
+        or raw["threads"] != 1
+        or raw["seed"] != 42
     ):
         raise ValueError("Invalid public runtime metadata.")
     return raw
