@@ -476,3 +476,67 @@ def test_ambiguous_wire_model_identity_is_rejected() -> None:
         provider = RemoteEmbeddings(SPACE, "openai-compatible", base, None)
         with pytest.raises(EmbeddingUnavailable, match="ambiguous JSON fields"):
             validated_embed(provider, ["fixture"], purpose="query")
+
+
+def test_embedding_revocation_after_inventory_prevents_document_dispatch() -> None:
+    from atlas_knowledge.application.answering import AccessChanged
+
+    inventory = Reply({"models": [{"name": "lab:7", "digest": DIGEST}]})
+    with wire([inventory]) as (base, calls):
+
+        def recheck() -> None:
+            if calls:
+                raise AccessChanged("The grant changed.")
+
+        space = EmbeddingSpace("ollama", "lab:7", "sha256:" + DIGEST, 2)
+        provider = RemoteEmbeddings(space, "ollama", base, None, before_send=recheck)
+        with pytest.raises(AccessChanged):
+            validated_embed(provider, ["permitted until revocation"], purpose="document")
+        assert [call.path for call in calls] == ["/api/tags"]
+
+
+def test_embedding_timeout_has_distinct_type_and_private_reply_stays_private() -> None:
+    from atlas_knowledge.application.retrieval import EmbeddingTimeout
+
+    with wire([Reply("fixture upstream diagnostic", 504)]) as (base, calls):
+        provider = RemoteEmbeddings(SPACE, "openai-compatible", base, None)
+        with pytest.raises(EmbeddingTimeout) as caught:
+            validated_embed(provider, ["fixture sample"], purpose="query")
+        assert len(calls) == 1
+        assert "fixture" not in str(caught.value)
+
+
+@pytest.mark.parametrize("purpose", ["query", "document"])
+def test_embedding_rechecks_alias_before_disclosing_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, purpose: Literal["query", "document"]
+) -> None:
+    from dataclasses import replace
+
+    inventory = Reply({"models": [{"name": "fixture", "digest": DIGEST}]})
+    with wire([inventory]) as (old, calls), wire([]) as (new, other_calls):
+        allowlist = tmp_path / "endpoints.json"
+        allowlist.write_text(json.dumps({"endpoints": [{"base_url": old}, {"base_url": new}]}))
+        monkeypatch.setenv("ATLAS_PROVIDER_ENDPOINTS_FILE", str(allowlist))
+        profile: dict[str, object] = {
+            "kind": "ollama",
+            "model": "fixture",
+            "revision": DIGEST,
+            "dimensions": 2,
+            "base_url": old,
+        }
+        configure(tmp_path, monkeypatch, profile)
+        provider = get_provider("fixture")
+        assert isinstance(provider, RemoteEmbeddings)
+
+        def remap_after_inventory() -> None:
+            if calls:
+                configure(tmp_path, monkeypatch, {**profile, "base_url": new})
+
+        with pytest.raises(EmbeddingUnavailable, match="profile changed") as error:
+            validated_embed(
+                replace(provider, before_send=remap_after_inventory),
+                ["private input"],
+                purpose=purpose,
+            )
+        assert [call.path for call in calls] == ["/api/tags"] and not other_calls
+        assert all(value not in str(error.value) for value in ("private input", old, new))

@@ -50,7 +50,10 @@ def review_packet(raw: Object, corpus: Corpus) -> list[Object]:
 def _status(row: Object) -> str:
     if row["http_status"] == 200:
         return "ok"
-    if row["http_status"] in (408, 504) or row.get("error_code") == "client_timeout":
+    if row["http_status"] in (408, 504) or row.get("error_code") in (
+        "client_timeout",
+        "embedding_timeout",
+    ):
         return "timeout"
     return "error"
 
@@ -83,6 +86,7 @@ def _generation_applicable(row: Object, trace: Object, rejected_before_retrieval
     return (row["http_status"], row.get("error_code")) not in {
         (409, "incomplete_index"),
         (503, "embedding_unavailable"),
+        (503, "embedding_timeout"),
         (503, "storage_unavailable"),
     }
 
@@ -193,7 +197,13 @@ def build_report(
                     else (
                         "timeout"
                         if probe_error
-                        in ("client_timeout", "inference_timeout", "http_408", "http_504")
+                        in (
+                            "client_timeout",
+                            "inference_timeout",
+                            "embedding_timeout",
+                            "http_408",
+                            "http_504",
+                        )
                         else "error"
                     ),
                     "wall_ms": row["probe_wall_ms"],

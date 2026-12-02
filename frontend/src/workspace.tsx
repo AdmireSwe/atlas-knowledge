@@ -110,11 +110,60 @@ export type PageProps = {
 export const base = (workspaceId: string) =>
   "/api/v1/workspaces/" + encodeURIComponent(workspaceId);
 
+export function settingsPath(workspaceId: string, collectionId: string) {
+  const query = collectionId
+    ? "?collection_id=" + encodeURIComponent(collectionId)
+    : "";
+  return base(workspaceId) + "/settings" + query;
+}
+
+type Denial = 401 | 403;
+let workspaceAccess:
+  | { token: string; denied: (status: Denial) => void }
+  | undefined;
+
+export function observeWorkspaceAccess(
+  token: string,
+  denied: (status: Denial) => void,
+) {
+  const observer = { token, denied };
+  workspaceAccess = observer;
+  return () => {
+    if (workspaceAccess === observer) workspaceAccess = undefined;
+  };
+}
+
+// Admission limits are shared by the client address. Stage capacity has a narrower scope.
+const retryAt = new Map<string, number>();
+function capacityGroup(path: string, method: string | undefined) {
+  const route = path.split("?", 1)[0];
+  if (
+    method === "POST" &&
+    /^\/api\/v1\/workspaces\/[^/]+\/(answers|rerank)$/.test(route)
+  )
+    return "inference";
+  if (method === "POST" && route.endsWith("/embeddings")) return "embeddings";
+  if (method === "PUT" && route.includes("/documents/")) return "ingestion";
+  return "service";
+}
+
+function retryDeadline(header: string | null, now: number) {
+  if (!header) return 0;
+  const seconds = /^\d+$/.test(header);
+  const deadline = seconds ? now + Number(header) * 1000 : Date.parse(header);
+  return Number.isFinite(deadline) && deadline > now ? deadline : 0;
+}
+
+function retryMessage(deadline: number) {
+  return `Try again in ${Math.max(1, Math.ceil((deadline - Date.now()) / 1000))} seconds.`;
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
     public readonly code?: string,
+    public readonly trace?: unknown,
   ) {
     super(message);
   }
@@ -127,6 +176,16 @@ export async function api<T>(
 ): Promise<T> {
   if (!path.startsWith("/api/v1/") || /[\\\r\n]/.test(path))
     throw new Error("Invalid API path.");
+  const observer =
+    token && path.startsWith("/api/v1/workspaces/")
+      ? workspaceAccess
+      : undefined;
+  const group = capacityGroup(path, init.method);
+  const deadline = Math.max(
+    retryAt.get("service") ?? 0,
+    retryAt.get(group) ?? 0,
+  );
+  if (deadline > Date.now()) throw new ApiError(429, retryMessage(deadline));
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   if (token) headers.set("Authorization", "Bearer " + token);
@@ -140,6 +199,15 @@ export async function api<T>(
     credentials: "omit",
   });
   if (!reply.ok) {
+    if (
+      (reply.status === 401 || reply.status === 403) &&
+      !init.signal?.aborted &&
+      observer &&
+      observer === workspaceAccess &&
+      observer.token === token
+    ) {
+      observer.denied(reply.status);
+    }
     const body = await reply.json().catch(() => null);
     const detail =
       typeof body?.detail === "string"
@@ -155,12 +223,33 @@ export async function api<T>(
       422: "Check the submitted values.",
       503: "The service is temporarily unavailable.",
     };
+    let message =
+      detail ||
+      fallback[reply.status] ||
+      `Request failed (HTTP ${reply.status}).`;
+    if (reply.status === 429) {
+      const deadline = retryDeadline(
+        reply.headers.get("Retry-After"),
+        Date.now(),
+      );
+      if (deadline) {
+        const key = body?.code === "request_limit" ? "service" : group;
+        const until = Math.max(deadline, retryAt.get(key) ?? 0);
+        retryAt.set(key, until);
+        message += " " + retryMessage(until);
+      }
+    }
     throw new ApiError(
       reply.status,
-      detail ||
-        fallback[reply.status] ||
-        `Request failed (HTTP ${reply.status}).`,
+      message,
       typeof body?.code === "string" ? body.code : undefined,
+      token &&
+      group === "inference" &&
+      ((reply.status === 502 && body?.code === "invalid_model_output") ||
+        (reply.status === 503 && body?.code === "provider_unavailable") ||
+        (reply.status === 504 && body?.code === "inference_timeout"))
+        ? body.trace
+        : undefined,
     );
   }
   return reply.status === 204 ? (undefined as T) : ((await reply.json()) as T);

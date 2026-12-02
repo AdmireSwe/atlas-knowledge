@@ -3,9 +3,11 @@
 from collections.abc import Callable
 
 from atlas_knowledge.application.indexing import Chunker, DocumentParser, IndexStore
+from atlas_knowledge.application.observation import measured
 from atlas_knowledge.domain.documents import IndexProfile, IndexSnapshot, IngestSource, JsonObject
 
 
+@measured("ingestion")
 def ingest(
     source: IngestSource,
     parser: DocumentParser,

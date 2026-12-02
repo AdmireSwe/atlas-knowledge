@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 type State = {
   admin: string;
+  analyst: string;
+  limited: string;
   reader: string;
   writer: string;
   workspace: string;
@@ -27,7 +29,7 @@ async function navigate(page: Page, name: string) {
 
 async function signIn(
   page: Page,
-  role: "admin" | "writer" | "reader",
+  role: "admin" | "writer" | "reader" | "analyst",
   workspace: string,
 ) {
   await page.goto("/");
@@ -364,7 +366,9 @@ test("administrator saves permitted defaults and a collection label, then restor
   ).toBe(true);
   await limit.fill("7");
   const changed = page.waitForResponse(
-    (r) => r.url().endsWith("/settings") && r.request().method() === "PUT",
+    (r) =>
+      new URL(r.url()).pathname.endsWith("/settings") &&
+      r.request().method() === "PUT",
   );
   await save.press("Enter");
   expect((await (await changed).json()).defaults.limit).toBe(7);
@@ -464,4 +468,194 @@ test("desktop and mobile support keyboard navigation, theme changes and source i
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
   await screenshot(page, "mobile-documents");
+});
+
+test("model discovery follows each source grant and clears private results after a live policy change", async ({
+  page,
+}) => {
+  await signIn(page, "analyst", state.workspace);
+  const auth = { Authorization: "Bearer " + state.analyst };
+  const path = "/api/v1/workspaces/" + state.workspace;
+  const collection = page.getByLabel("Collection", { exact: true });
+  await collection.selectOption(state.collection);
+  await navigate(page, "Research");
+
+  async function settings(id: string) {
+    const response = await page.request.get(path + "/settings", {
+      headers: auth,
+      params: { collection_id: id },
+    });
+    expect(response.status()).toBe(200);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    return response.json();
+  }
+
+  const field = await settings(state.collection);
+  expect(field.profiles).toEqual({
+    embeddings: ["fixture-embedding"],
+    rerankers: ["fixture-reranker"],
+    generators: [],
+  });
+  expect(field.defaults.generation_profile).toBeNull();
+  const intake = await settings("intake");
+  expect(intake.profiles).toEqual({
+    embeddings: [],
+    rerankers: [],
+    generators: ["fixture-generator"],
+  });
+  expect(intake.defaults.strategy).toBe("lexical");
+  expect(intake.defaults.embedding_profile).toBeNull();
+  await collection.selectOption("intake");
+  await expect(page.getByLabel("Retrieval strategy")).toHaveValue("lexical");
+  await page.getByRole("radio", { name: "Answer", exact: true }).check();
+  await expect(page.getByLabel("Generation model")).toHaveValue(
+    "fixture-generator",
+  );
+  await collection.selectOption(state.collection);
+  await expect(page.getByLabel("Retrieval strategy")).toHaveValue("hybrid");
+  await page.getByRole("radio", { name: "Answer", exact: true }).check();
+  await expect(page.getByLabel("Generation model")).toBeVisible();
+  await expect(
+    page
+      .getByLabel("Generation model")
+      .locator('option[value="fixture-generator"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Generate answer" }),
+  ).toBeDisabled();
+
+  const query = {
+    collections: [state.collection],
+    query: "AZ-14",
+    strategy: "lexical",
+  };
+  const denied = await page.request.post(path + "/answers", {
+    headers: auth,
+    data: { ...query, generation_profile: "fixture-generator" },
+  });
+  expect(denied.status()).toBe(403);
+  expect(denied.headers()["cache-control"]).toBe("no-store");
+
+  // A data-only grant allows reading this second source, but never sending it to the model.
+  const readable = await page.request.get(
+    path + "/collections/" + state.collection + "/documents/banner-box.txt",
+    { headers: auth },
+  );
+  expect(readable.status()).toBe(200);
+  await page.getByRole("radio", { name: "Search", exact: true }).check();
+  await page.getByLabel("Retrieval strategy").selectOption("semantic");
+  await page.getByLabel("Query", { exact: true }).fill(query.query);
+  const response = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === path + "/search" &&
+      r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Search collection" }).click();
+  const retrieved = await response;
+  expect(retrieved.status()).toBe(200);
+  const result = await retrieved.json();
+  const keys = (rows: { source_key: string }[]) => [
+    ...new Set(rows.map((r) => r.source_key)),
+  ];
+  expect(keys(result.hits)).toEqual(["banner-rail.txt"]);
+  expect(keys(result.inputs.semantic)).toEqual(["banner-rail.txt"]);
+  const source = page
+    .getByRole("button", { name: /^Open banner-rail.txt, revision/ })
+    .first();
+  await expect(source).toBeVisible();
+
+  const session = await (
+    await page.request.get("/api/v1/session", { headers: auth })
+  ).json();
+  const policyFile = join(
+    dirname(process.env.ATLAS_BROWSER_STATE!),
+    "access.json",
+  );
+  const original = await readFile(policyFile, "utf8");
+  const policy: {
+    credentials: {
+      principal: string;
+      grants: { collection_id: string; providers?: { embedding?: string[] } }[];
+    }[];
+  } = JSON.parse(original);
+  const analyst = policy.credentials.find(
+    (c) => c.principal === "reading-room-analyst",
+  )!;
+  const grant = analyst.grants.find(
+    (g) =>
+      g.collection_id === state.collection &&
+      g.providers?.embedding?.includes("fixture-embedding"),
+  )!;
+  grant.providers!.embedding = [];
+  async function publishPolicy(content: string) {
+    const temporary = policyFile + "." + randomUUID();
+    await writeFile(temporary, content, { mode: 0o600, flag: "wx" });
+    await rename(temporary, policyFile);
+  }
+  try {
+    await publishPolicy(JSON.stringify(policy));
+    const refresh = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === "/api/v1/session" && r.ok(),
+    );
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    const refreshed = await (await refresh).json();
+    expect(refreshed.workspaces[0].scope_revision).not.toBe(
+      session.workspaces[0].scope_revision,
+    );
+    await expect(source).toHaveCount(0);
+    await expect(page.getByLabel("Retrieval strategy")).toHaveValue("lexical");
+    expect((await settings(state.collection)).profiles.embeddings).toEqual([]);
+    const revoked = await page.request.post(path + "/search", {
+      headers: auth,
+      data: {
+        ...query,
+        strategy: "semantic",
+        embedding_profile: "fixture-embedding",
+      },
+    });
+    expect(revoked.status()).toBe(403);
+  } finally {
+    await publishPolicy(original);
+  }
+});
+
+test("operational metrics stay administrator-only and bounded admission returns a correlated retry", async ({
+  page,
+}) => {
+  const metrics = "/api/v1/admin/metrics";
+  expect((await page.request.get(metrics)).status()).toBe(401);
+  const reader = { Authorization: "Bearer " + state.reader };
+  expect((await page.request.get(metrics, { headers: reader })).status()).toBe(
+    403,
+  );
+  const accepted = await page.request.get(metrics, {
+    headers: { Authorization: "Bearer " + state.admin },
+  });
+  expect(accepted.status()).toBe(200);
+  const snapshot = await accepted.json();
+  expect(snapshot.completed_requests["200"]).toBeGreaterThan(0);
+  expect(snapshot.stage_attempts).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ count: expect.any(Number) }),
+    ]),
+  );
+  expect(accepted.headers()["cache-control"]).toBe("no-store");
+  const url = state.limited + "/api/v1/session";
+  const first = await page.request.get(url, { headers: reader });
+  expect(first.status()).toBe(200);
+  const second = await page.request.get(url, { headers: reader });
+  expect(second.status()).toBe(429);
+  expect(second.headers()["retry-after"]).toBe("60");
+  expect(second.headers()["x-atlas-pre-inference-rejection"]).toBe("1");
+  expect(second.headers()["cache-control"]).toBe("no-store");
+  expect((await second.json()).code).toBe("request_limit");
+  for (const header of ["x-correlation-id", "x-execution-id"]) {
+    expect(second.headers()[header]).toMatch(/^[a-f0-9-]{36}$/);
+    expect(second.headers()[header]).not.toBe(first.headers()[header]);
+  }
+  expect(
+    (await page.request.get(state.limited + "/api/v1/health")).status(),
+  ).toBe(200);
 });

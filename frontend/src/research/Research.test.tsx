@@ -357,6 +357,83 @@ describe("Research", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("shows measured failed generation usage and excludes unrelated trace fields", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        response(
+          {
+            detail: "The model returned an invalid response.",
+            code: "invalid_model_output",
+            trace: {
+              stage: "generation",
+              latency_ms: {
+                retrieval: 2,
+                generation: 4.5,
+                total: 7,
+                diagnostic: 999,
+                reranking: -1,
+              },
+              embedding_tokens: 3,
+              usage: {
+                input_tokens: 121,
+                cached_input_tokens: 0,
+                output_tokens: null,
+              },
+              estimated_cost: "private rate",
+              raw: "private model output",
+            },
+          },
+          502,
+        ),
+      ),
+    );
+    render(<Research {...props} />);
+    fill();
+    fireEvent.click(screen.getByRole("radio", { name: "Answer" }));
+    fireEvent.change(screen.getByLabelText("Retrieval strategy"), {
+      target: { value: "hybrid" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Generate answer" }));
+    fireEvent.click(await screen.findByText("Failed request measurements"));
+
+    const value = (label: string) =>
+      screen.getByText(label).nextElementSibling?.textContent;
+    expect(value("Failed stage")).toBe("generation");
+    expect(value("Server generation")).toBe("4.5 ms");
+    expect(value("Embedding tokens")).toBe("3");
+    expect(value("Generation input tokens")).toBe("121");
+    expect(value("Cached input tokens")).toBe("0");
+    expect(value("Output tokens")).toBe("Unavailable");
+    expect(value("Estimated cost")).toBe("Unavailable");
+    expect(screen.queryByText("Server diagnostic")).toBeNull();
+    expect(screen.queryByText("Server reranking")).toBeNull();
+    expect(screen.queryByText(/private model output|private rate/)).toBeNull();
+  });
+
+  it("does not present a trace for denied requests", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        response(
+          {
+            detail: "Source access changed during the request.",
+            code: "access_changed",
+            trace: { stage: "generation", usage: { input_tokens: 42 } },
+          },
+          403,
+        ),
+      ),
+    );
+    render(<Research {...props} />);
+    fill();
+    fireEvent.click(screen.getByRole("radio", { name: "Answer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Generate answer" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("403");
+    expect(screen.queryByText("Failed request measurements")).toBeNull();
+    expect(screen.queryByText("Generation input tokens")).toBeNull();
+  });
+
   it("aborts an in-flight response when the collection changes", async () => {
     let fulfill!: (response: Response) => void;
     const fetch = vi.fn().mockImplementation(

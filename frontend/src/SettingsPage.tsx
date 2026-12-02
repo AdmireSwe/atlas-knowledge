@@ -3,6 +3,7 @@ import {
   api,
   base,
   Icon,
+  settingsPath,
   type Defaults,
   type PageProps,
   type Settings,
@@ -31,6 +32,33 @@ export function SettingsPage({
   useEffect(() => {
     setValues(settings?.defaults ?? null);
   }, [settings?.revision]);
+  // Operator profiles can change independently of the workspace's saved revision.
+  const profiles = settings?.profiles;
+  useEffect(() => {
+    if (!profiles) return;
+    setValues((draft) => {
+      if (!draft) return draft;
+      const next = { ...draft };
+      if (
+        next.embedding_profile &&
+        !profiles.embeddings.includes(next.embedding_profile)
+      ) {
+        next.embedding_profile = null;
+        next.strategy = "lexical";
+      }
+      if (
+        next.generation_profile &&
+        !profiles.generators.includes(next.generation_profile)
+      )
+        next.generation_profile = null;
+      if (
+        next.reranker_profile &&
+        !profiles.rerankers.includes(next.reranker_profile)
+      )
+        next.reranker_profile = null;
+      return next;
+    });
+  }, [profiles]);
   const activeCollectionName =
     w.collections.find((c) => c.id === collection)?.name ?? "";
   useEffect(() => {
@@ -57,13 +85,17 @@ export function SettingsPage({
           throw new Error(
             "Select an embedding model for semantic or hybrid retrieval.",
           );
-        const saved = await api<Settings>(token, endpoint + "/settings", {
-          method: "PUT",
-          body: JSON.stringify({
-            expected_revision: settings.revision,
-            defaults: values,
-          }),
-        });
+        const saved = await api<Settings>(
+          token,
+          settingsPath(w.id, collection),
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              expected_revision: settings.revision,
+              defaults: values,
+            }),
+          },
+        );
         onSettings(saved);
       } else {
         await api(
@@ -231,12 +263,6 @@ export function SettingsPage({
                     onChange={(e) => update(field, e.target.value || null)}
                   >
                     <option value="">None selected</option>
-                    {values[field] &&
-                      !settings.profiles[list].includes(values[field]) && (
-                        <option value={values[field]}>
-                          {values[field]} (unavailable)
-                        </option>
-                      )}
                     {settings.profiles[list].map((s) => (
                       <option key={s}>{s}</option>
                     ))}

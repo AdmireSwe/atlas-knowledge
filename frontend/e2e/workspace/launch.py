@@ -17,7 +17,7 @@ from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
 import uvicorn
-from fixture import ROOT, load_trials, provision
+from fixture import ROOT, configure, load_trials, provision
 from providers import RERANKER, FixtureReranker, ProviderHandler
 
 from atlas_knowledge.api import app
@@ -79,6 +79,7 @@ def main() -> None:
         cli.error("Supply the private scratch directory.")
     for key, file in (
         ("ATLAS_ACCESS_FILE", "access"),
+        ("ATLAS_PROVIDER_ENDPOINTS_FILE", "endpoints"),
         ("ATLAS_EMBEDDING_PROFILES_FILE", "embeddings"),
         ("ATLAS_GENERATION_PROFILES_FILE", "generation"),
     ):
@@ -90,12 +91,28 @@ def main() -> None:
         thread.start()
         stack.callback(http.shutdown)
         provider = f"http://127.0.0.1:{http.server_port}"
-        port = available_port()
-        origin = f"http://127.0.0.1:{port}"
-        api = subprocess.Popen([sys.executable, __file__, "--api", str(port)])
-        stack.callback(stop, api)
-        ready(origin + "/api/v1/health", api)
-        state = provision(origin, provider, folder, load_trials())
+        trials = load_trials()
+        tokens = configure(folder, provider, trials)
+
+        def start_api(rpm: int) -> str:
+            port = available_port()
+            origin = f"http://127.0.0.1:{port}"
+            process = subprocess.Popen(
+                [sys.executable, __file__, "--api", str(port)],
+                env={**os.environ, "ATLAS_REQUESTS_PER_MINUTE": str(rpm)},
+            )
+            stack.callback(stop, process)
+            ready(origin + "/api/v1/health", process)
+            return origin
+
+        origin = start_api(600)
+        # Readiness validates the actual operator files, current schema and pgvector surface.
+        with build_opener(ProxyHandler({})).open(origin + "/api/v1/ready", timeout=5) as response:
+            if json.load(response) != {"status": "ready"}:
+                raise RuntimeError("The production-mode workspace API is unavailable.")
+        state = provision(origin, tokens["admin"], trials)
+        # An isolated fixed window exercises admission with exactly two authorized reads.
+        limited_origin = start_api(1) if not args.serve else None
         web_port = available_port()
         web = f"http://127.0.0.1:{web_port}"
         frontend = ROOT / "frontend"
@@ -117,7 +134,9 @@ def main() -> None:
         ready(web + "/api/v1/health", preview)
         file = folder / "browser.json"
         with file.open("x", encoding="utf-8") as handle:
-            json.dump({**state, "web": web, "api": origin}, handle)
+            json.dump(
+                {**state, **tokens, "web": web, "api": origin, "limited": limited_origin}, handle
+            )
         print(f"Workspace browser state: {file}\nApplication: {web}", flush=True)
         if args.serve:
             # Release child services and the enclosing Compose volume on Ctrl-C / shutdown.

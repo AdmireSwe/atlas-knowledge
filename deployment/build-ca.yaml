@@ -1,0 +1,17 @@
+# Optional CA bundle for package installations through an operator-managed TLS proxy.
+services:
+  db:
+    build:
+      secrets: [build_ca]
+  api:
+    build:
+      secrets: [build_ca]
+  migrate:
+    build:
+      secrets: [build_ca]
+  web:
+    build:
+      secrets: [build_ca]
+secrets:
+  build_ca:
+    file: ${ATLAS_BUILD_CA_FILE:?Set path to a PEM CA bundle}

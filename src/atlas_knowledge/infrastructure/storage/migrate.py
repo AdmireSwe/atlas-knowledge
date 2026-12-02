@@ -3,6 +3,7 @@
 import hashlib
 import os
 import sys
+from functools import cache
 from importlib.resources import files
 
 import psycopg
@@ -19,13 +20,22 @@ MIGRATIONS = (
 )
 
 
-def migrate(dsn: str) -> None:
+@cache
+def schemas() -> tuple[str, ...]:
     root = files("atlas_knowledge.infrastructure.storage")
-    schemas = [root.joinpath(name).read_text(encoding="utf-8") for name in MIGRATIONS]
-    expected = [
+    return tuple(root.joinpath(name).read_text(encoding="utf-8") for name in MIGRATIONS)
+
+
+@cache
+def migration_history() -> tuple[tuple[int, str], ...]:
+    return tuple(
         (version, hashlib.sha256(schema.encode("utf-8")).hexdigest())
-        for version, schema in enumerate(schemas, 1)
-    ]
+        for version, schema in enumerate(schemas(), 1)
+    )
+
+
+def migrate(dsn: str) -> None:
+    expected = migration_history()
     with transaction(dsn) as conn:
         # Serialize first-time table creation as well as schema changes from other processes.
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('atlas.schema', 0))")
@@ -39,13 +49,13 @@ def migrate(dsn: str) -> None:
         installed = conn.execute(
             "SELECT version, fingerprint FROM atlas_schema_migration ORDER BY version"
         ).fetchall()
-        if installed != expected[: len(installed)]:
+        if tuple(installed) != expected[: len(installed)]:
             raise RuntimeError("The installed ATLAS migration history differs from this release.")
         # Backfilling a populated installation can take longer than a single live request.
         # Keep the ordinary five-second DDL lock wait and bound each migration statement.
         conn.execute("SET LOCAL statement_timeout = '15min'")
         for version, fingerprint in expected[len(installed) :]:
-            conn.execute(SQL(schemas[version - 1]))
+            conn.execute(SQL(schemas()[version - 1]))
             conn.execute(
                 "INSERT INTO atlas_schema_migration (version, fingerprint) VALUES (%s, %s)",
                 (version, fingerprint),

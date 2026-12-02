@@ -2,9 +2,11 @@
 
 ATLAS Knowledge is an open-source retrieval-augmented generation (RAG) platform in development. Its goal is to let teams index their own documents, retrieve evidence within a workspace’s access rules, and evaluate how retrieval decisions affect answers and citations.
 
-**Current status — M5 workspace console.** Explore the measured public benchmark, or connect a bearer credential to manage authorized documents, run retrieval and cited answers, inspect historical passages and compare saved evaluations. The console supports light and dark themes. [Workspace screenshot gallery](docs/screenshots/workspace/README.md) · [Evaluation guide](docs/evaluation/running.md) · [Milestones](specs/roadmap.md)
+**Workspace console.** Explore the measured public benchmark, or connect a bearer credential to manage authorized documents, run retrieval and cited answers, inspect historical passages and compare saved evaluations. The console supports light and dark themes. [Workspace screenshot gallery](docs/screenshots/workspace/README.md) · [Evaluation guide](docs/evaluation/running.md) · [Milestones](specs/roadmap.md)
 
 [![ATLAS workspace overview with Field Manual retrieval and citation metrics](docs/screenshots/workspace/overview-light.png)](docs/screenshots/workspace/README.md)
+
+**Self-hosted deployment.** The M6 deployment runs the API, web client and PostgreSQL/pgvector with scoped bearer credentials, structured operational events, readiness checks and a tested recovery command. The web console uses the same scoped credentials as the API. [Operator runbook](docs/operations.md) · [Telemetry fields and units](docs/operations/telemetry.md) · [Milestones](specs/roadmap.md)
 
 ## Measured retrieval and answer quality
 

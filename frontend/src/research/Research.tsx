@@ -406,6 +406,55 @@ function duration(ms: number) {
   return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(ms)} ms`;
 }
 
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function tokenCount(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : null;
+}
+
+function generationUsage(usage: unknown): [string, ReactNode][] {
+  const counts = record(usage) ? usage : {};
+  return [
+    ["Generation input tokens", tokenCount(counts.input_tokens)],
+    ["Cached input tokens", tokenCount(counts.cached_input_tokens)],
+    ["Output tokens", tokenCount(counts.output_tokens)],
+  ];
+}
+
+function failureMeasurements(
+  trace: unknown,
+  strategy: Strategy,
+  elapsed: number,
+): [string, ReactNode][] {
+  if (
+    !record(trace) ||
+    (trace.stage !== "generation" && trace.stage !== "reranking")
+  )
+    return [];
+  const rows: [string, ReactNode][] = [
+    ["Failed stage", trace.stage],
+    ["Browser round trip", duration(elapsed)],
+  ];
+  if (record(trace.latency_ms)) {
+    for (const stage of ["retrieval", "reranking", "generation", "total"]) {
+      const ms = trace.latency_ms[stage];
+      if (typeof ms === "number" && Number.isFinite(ms) && ms >= 0)
+        rows.push([`Server ${stage}`, duration(ms)]);
+    }
+  }
+  rows.push([
+    "Embedding tokens",
+    strategy === "lexical" ? "Not used" : tokenCount(trace.embedding_tokens),
+  ]);
+  if (trace.stage === "generation") rows.push(...generationUsage(trace.usage));
+  rows.push(["Estimated cost", "Unavailable"]);
+  return rows;
+}
+
 function OpenSource({
   row,
   onSource,
@@ -664,13 +713,7 @@ function Details({ result }: { result: Result }) {
               ? "Not used"
               : search.embedding_tokens,
           ],
-          ...(answer
-            ? ([
-                ["Generation input tokens", answer.usage.input_tokens],
-                ["Cached input tokens", answer.usage.cached_input_tokens],
-                ["Output tokens", answer.usage.output_tokens],
-              ] as [string, ReactNode][])
-            : []),
+          ...(answer ? generationUsage(answer.usage) : []),
           ["Estimated cost", "Unavailable"],
         ]}
       />
@@ -760,7 +803,10 @@ function Workbench({
   const [options, setOptions] = useState(() => initialOptions(settings));
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{
+    message: string;
+    measurements: [string, ReactNode][];
+  } | null>(null);
   const request = useRef<AbortController | null>(null);
   const originalHeading = useRef<HTMLHeadingElement>(null);
   const rerankedHeading = useRef<HTMLHeadingElement>(null);
@@ -793,7 +839,7 @@ function Workbench({
     request.current?.abort();
     request.current = controller;
     setBusy(true);
-    setError("");
+    setError(null);
     setResult(null);
     const init = {
       method: "POST",
@@ -822,11 +868,20 @@ function Workbench({
           reason instanceof Error
             ? reason.message
             : "The query could not be completed.";
-        setError(
-          reason instanceof ApiError
-            ? `HTTP ${reason.status}${reason.code ? ` · ${reason.code}` : ""}. ${detail}`
-            : detail,
-        );
+        setError({
+          message:
+            reason instanceof ApiError
+              ? `HTTP ${reason.status}${reason.code ? ` · ${reason.code}` : ""}. ${detail}`
+              : detail,
+          measurements:
+            reason instanceof ApiError
+              ? failureMeasurements(
+                  reason.trace,
+                  options.strategy,
+                  performance.now() - started,
+                )
+              : [],
+        });
       }
     } finally {
       if (!controller.signal.aborted) setBusy(false);
@@ -1027,9 +1082,15 @@ function Workbench({
           <Icon name="info" size={18} />
           <div>
             <strong>Query failed</strong>
-            <p>{error}</p>
+            <p>{error.message}</p>
           </div>
         </div>
+      )}
+      {error && error.measurements.length > 0 && (
+        <details className="rs-disclosure rs-inspector">
+          <summary>Failed request measurements</summary>
+          <Rows entries={error.measurements} />
+        </details>
       )}
       <div className="rs-results" aria-busy={busy}>
         <div className="rs-results-bar">

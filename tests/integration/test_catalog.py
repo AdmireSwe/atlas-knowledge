@@ -18,7 +18,7 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 from atlas_knowledge.api import app
-from atlas_knowledge.domain.retrieval import CollectionGrant
+from atlas_knowledge.domain.retrieval import AuthorizedScope, CollectionGrant
 from atlas_knowledge.infrastructure.storage import catalog as stored
 from atlas_knowledge.infrastructure.storage import migrate
 from atlas_knowledge.presentation import catalog
@@ -225,6 +225,42 @@ def test_recheck_revocation_before_returning_catalog_page(
     monkeypatch.setattr(catalog, "list_documents", revoke)
     result = study.http.get(study.base + "/collections/manuals/documents")
     assert result.status_code == 403 and "private" not in result.text
+
+
+def test_catalog_reads_with_source_only_grants_recheck_expiry(
+    study: Study, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    study.publish(study.workspace, "manuals", "note", "Private revision.")
+    run = _insert_run(
+        study.dsn, study.workspace, ["manuals"], ["note"], "private-study", datetime.now(UTC)
+    )
+    study.allow([(study.workspace, "manuals", ["note"])])
+    policy = json.loads(study.policy.read_text())
+    credential = policy["credentials"][0]
+    credential["role"] = "reader"
+    credential["grants"][0]["providers"] = {}
+    study.policy.write_text(json.dumps(policy))
+    docs = study.base + "/collections/manuals/documents"
+    runs = study.base + "/evaluations"
+    assert [row["source_key"] for row in study.http.get(docs).json()["documents"]] == ["note"]
+    assert study.http.get(docs + "/note/revisions").json()["revisions"][0]["revision"] == 1
+    assert study.http.get(runs + f"/{run}").status_code == 200
+    assert study.http.put(docs + "/note", content=b"Denied").status_code == 403
+
+    def expire(
+        dsn: str, scope: AuthorizedScope, cursor: tuple[datetime, UUID] | None, limit: int
+    ) -> list[stored.RunEntry]:
+        rows = stored.list_runs(dsn, scope, cursor, limit)
+        assert [row.run_id for row in rows] == [run]
+        credential["expires_at"] = "2000-01-01T00:00:00Z"
+        study.policy.write_text(json.dumps(policy))
+        return rows
+
+    monkeypatch.setattr(catalog, "list_runs", expire)
+    result = study.http.get(runs)
+    assert result.status_code == 401 and "private-study" not in result.text
+    for path in (docs, docs + "/note/revisions", runs + f"/{run}"):
+        assert study.http.get(path).status_code == 401
 
 
 def test_upgrade_reads_existing_m4_run_without_rewriting_archived_bytes(

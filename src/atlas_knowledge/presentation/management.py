@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Response
@@ -14,13 +15,15 @@ from atlas_knowledge.infrastructure.storage import management as store
 from atlas_knowledge.presentation.access import (
     ID_PATTERN,
     Authorization,
+    Capability,
     Credential,
+    Grant,
     Identifier,
+    ModelSelection,
     PathId,
     Role,
     resolve_credential,
     session_scopes,
-    workspace_collections,
 )
 from atlas_knowledge.presentation.search import RetrievalRoute, database_url
 
@@ -107,33 +110,14 @@ _INITIAL = Defaults(
 )
 
 
-def profile_catalog(
-    credential: Credential, workspace: str, collection: str | None = None, *, admin: bool = False
-) -> Profiles:
-    """Discover operator aliases inside the same grant boundary used by the workspace UI."""
-    _require_scope(credential, workspace, collection=collection, admin=admin)
+@dataclass(frozen=True)
+class _ModelScope:
+    grants: tuple[Grant, ...]
+    legacy: bool
 
-    def aliases(configured: Callable[[], list[str]]) -> list[str]:
-        return sorted(alias for alias in configured() if re.fullmatch(ID_PATTERN, alias))
-
-    try:
-        return Profiles(
-            embeddings=aliases(embeddings.configured_aliases),
-            rerankers=aliases(reranking.configured_aliases),
-            generators=aliases(generation.configured_aliases),
-        )
-    except (OSError, ValueError):
-        raise HTTPException(503, "Configured model profiles could not be read.") from None
-
-
-def _check_profiles(settings: Defaults, profiles: Profiles) -> None:
-    for selected, allowed in (
-        (settings.embedding_profile, profiles.embeddings),
-        (settings.reranker_profile, profiles.rerankers),
-        (settings.generation_profile, profiles.generators),
-    ):
-        if selected is not None and selected not in allowed:
-            raise HTTPException(422, "Choose an operator-configured model profile.")
+    def permits(self, models: ModelSelection) -> bool:
+        # A combined operation must be permitted by one nonempty grant.
+        return any(grant.permits_models(models, self.legacy) for grant in self.grants)
 
 
 def _require_scope(
@@ -142,12 +126,64 @@ def _require_scope(
     *,
     collection: str | None = None,
     admin: bool = False,
-) -> None:
-    collections = workspace_collections(credential, workspace)
-    if not collections or (collection is not None and collection not in collections):
+) -> _ModelScope:
+    grants = tuple(
+        grant
+        for grant in credential.grants
+        if grant.workspace_id == workspace
+        and (collection is None or grant.collection_id == collection)
+        and grant.sources != []
+    )
+    if not grants:
         raise HTTPException(403, "The credential does not grant this scope.")
     if admin and credential.role != "admin":
         raise HTTPException(403, "Workspace administration is required.")
+    return _ModelScope(grants, "role" not in credential.model_fields_set)
+
+
+def _catalog(scope: _ModelScope) -> Profiles:
+    def aliases(purpose: Capability, configured: Callable[[], list[str]]) -> list[str]:
+        return sorted(
+            alias
+            for alias in configured()
+            if re.fullmatch(ID_PATTERN, alias) and scope.permits(((purpose, alias),))
+        )
+
+    try:
+        return Profiles(
+            embeddings=aliases("embedding", embeddings.configured_aliases),
+            rerankers=aliases("reranking", reranking.configured_aliases),
+            generators=aliases("generation", generation.configured_aliases),
+        )
+    except (OSError, ValueError):
+        raise HTTPException(503, "Configured model profiles could not be read.") from None
+
+
+def _project_defaults(settings: Defaults, profiles: Profiles, scope: _ModelScope) -> Defaults:
+    # Keep permitted stages in execution order, starting with retrieval.
+    selected: ModelSelection = ()
+
+    def include(purpose: Capability, alias: str | None, allowed: list[str]) -> str | None:
+        nonlocal selected
+        if alias is None or alias not in allowed:
+            return None
+        combined = (*selected, (purpose, alias))
+        if not scope.permits(combined):
+            return None
+        selected = combined
+        return alias
+
+    embedding = include("embedding", settings.embedding_profile, profiles.embeddings)
+    reranker = include("reranking", settings.reranker_profile, profiles.rerankers)
+    generator = include("generation", settings.generation_profile, profiles.generators)
+    return settings.model_copy(
+        update={
+            "strategy": settings.strategy if embedding else "lexical",
+            "embedding_profile": embedding,
+            "reranker_profile": reranker,
+            "generation_profile": generator,
+        }
+    )
 
 
 router = APIRouter(prefix="/api/v1", tags=["workspace management"], route_class=RetrievalRoute)
@@ -160,7 +196,7 @@ def session(authorization: Authorization, response: Response) -> Session:
     permitted, revisions = session_scopes(credential, authorization.credentials)
     workspaces: dict[str, Workspace] = {}
     if permitted:
-        for workspace, name, collection, label in store.names(database_url(), sorted(permitted)):
+        for workspace, name, collection, label in store.names(database_url(), permitted):
             if workspace not in workspaces:
                 workspaces[workspace] = Workspace(
                     id=workspace,
@@ -171,8 +207,13 @@ def session(authorization: Authorization, response: Response) -> Session:
                     collections=[],
                 )
             workspaces[workspace].collections.append(Named(id=collection, name=label))
-        if resolve_credential(authorization) != credential:
-            raise HTTPException(403, "Access changed during the request.")
+    live = resolve_credential(authorization)
+    if (
+        live.principal != credential.principal
+        or live.role != credential.role
+        or (session_scopes(live, authorization.credentials)[1] != revisions)
+    ):
+        raise HTTPException(403, "Access changed during the request.")
     response.headers["Cache-Control"] = "no-store"
     return Session(
         principal=credential.principal, role=credential.role, workspaces=list(workspaces.values())
@@ -186,13 +227,17 @@ def _label(
     authorization: Authorization,
     response: Response,
 ) -> Named:
-    def check() -> None:
-        _require_scope(
-            resolve_credential(authorization), workspace, collection=collection, admin=True
-        )
+    credential = resolve_credential(authorization)
+    _require_scope(credential, workspace, collection=collection, admin=True)
 
-    check()
+    def check() -> None:
+        live = resolve_credential(authorization)
+        if live.principal != credential.principal:
+            raise HTTPException(403, "Access changed during the request.")
+        _require_scope(live, workspace, collection=collection, admin=True)
+
     store.label(database_url(), workspace, collection, body.name, check)
+    check()
     response.headers["Cache-Control"] = "no-store"
     return Named(id=collection if collection is not None else workspace, name=body.name)
 
@@ -222,32 +267,59 @@ def settings(
     response: Response,
     collection_id: Identifier | None = None,
 ) -> Settings:
-    profiles = profile_catalog(resolve_credential(authorization), workspace_id, collection_id)
+    initial = resolve_credential(authorization)
+    scope = _require_scope(initial, workspace_id, collection=collection_id)
     current = store.defaults(database_url(), workspace_id)
+    saved = Defaults.model_validate(current[1]) if current else _INITIAL
+    profiles = _catalog(scope)
     result = Settings(
         revision=current[0] if current else 0,
-        defaults=Defaults.model_validate(current[1]) if current else _INITIAL,
+        defaults=_project_defaults(saved, profiles, scope),
         profiles=profiles,
     )
-    _require_scope(resolve_credential(authorization), workspace_id, collection=collection_id)
+    live = resolve_credential(authorization)
+    if live.principal != initial.principal or (
+        _require_scope(live, workspace_id, collection=collection_id) != scope
+    ):
+        raise HTTPException(403, "Access changed during the request.")
     response.headers["Cache-Control"] = "no-store"
     return result
 
 
 @router.put("/workspaces/{workspace_id}/settings")
 def update_settings(
-    workspace_id: PathId, body: Update, authorization: Authorization, response: Response
+    workspace_id: PathId,
+    body: Update,
+    authorization: Authorization,
+    response: Response,
+    collection_id: Identifier | None = None,
 ) -> Settings:
-    profiles = profile_catalog(resolve_credential(authorization), workspace_id, admin=True)
-    _check_profiles(body.defaults, profiles)
+    initial = resolve_credential(authorization)
+
+    def permitted(credential: Credential, *, recheck_scope: bool = False) -> Profiles:
+        if credential.principal != initial.principal:
+            raise HTTPException(403, "Access changed during the request.")
+        scope = _require_scope(credential, workspace_id, collection=collection_id, admin=True)
+        profiles = _catalog(scope)
+        if _project_defaults(body.defaults, profiles, scope) != body.defaults:
+            raise HTTPException(422, "Choose model profiles permitted together in this scope.")
+        if recheck_scope:
+            # Reading operator profiles can take time. Recheck authorization after that I/O.
+            live = resolve_credential(authorization)
+            if live.principal != credential.principal or (
+                _require_scope(live, workspace_id, collection=collection_id, admin=True) != scope
+            ):
+                raise HTTPException(403, "Access changed during the request.")
+        return profiles
+
+    permitted(initial)
 
     def recheck() -> None:
-        nonlocal profiles
-        profiles = profile_catalog(resolve_credential(authorization), workspace_id, admin=True)
-        _check_profiles(body.defaults, profiles)
+        permitted(resolve_credential(authorization), recheck_scope=True)
 
     revision = store.update_defaults(
         database_url(), workspace_id, body.expected_revision, body.defaults.model_dump(), recheck
     )
+    profiles = permitted(resolve_credential(authorization), recheck_scope=True)
     response.headers["Cache-Control"] = "no-store"
     return Settings(revision=revision, defaults=body.defaults, profiles=profiles)

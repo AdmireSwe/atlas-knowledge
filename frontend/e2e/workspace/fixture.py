@@ -36,48 +36,70 @@ def load_trials() -> list[dict[str, Any]]:
     return records
 
 
-def provision(
-    origin: str, model_origin: str, folder: Path, trials: list[dict[str, Any]]
-) -> dict[str, Any]:
-    corpus = load_corpus(STUDY)
-    dsn = os.environ["ATLAS_DATABASE_URL"]
-    matrix = Matrix.model_validate(trials[0]["matrix"])
-    admin, writer, reader = (secrets.token_urlsafe(32) for _ in range(3))
+def configure(folder: Path, model_origin: str, trials: list[dict[str, Any]]) -> dict[str, str]:
+    tokens = {name: secrets.token_urlsafe(32) for name in ("admin", "writer", "reader", "analyst")}
+    models = {"embedding": [EMBEDDING], "reranking": [RERANKER], "generation": [GENERATOR]}
     credentials = []
-    for role, token, principal in (
-        ("admin", admin, "archive-curator"),
-        ("writer", writer, "reading-room-editor"),
-        ("reader", reader, "reading-room-guest"),
+    for name, principal in (
+        ("admin", "archive-curator"),
+        ("writer", "reading-room-editor"),
+        ("reader", "reading-room-guest"),
+        ("analyst", "reading-room-analyst"),
     ):
         archive_grants = [
             {"workspace_id": ARCHIVE, "collection_id": c} for c in trials[0]["collections"]
         ]
-        if role == "writer":
+        if name in {"writer", "analyst"}:
             archive_grants = []
-        elif role == "reader":
+        elif name == "reader":
             archive_grants = [dict(g, sources=["h-bind-spine"]) for g in archive_grants]
         home_grants = [
-            {"workspace_id": WORKSPACE, "collection_id": c} for c in (COLLECTION, "intake")
+            {"workspace_id": WORKSPACE, "collection_id": c, "providers": models}
+            for c in (COLLECTION, "intake")
         ]
+        if name == "analyst":
+            home_grants = [
+                {"workspace_id": WORKSPACE, "collection_id": COLLECTION, "providers": {}},
+                {
+                    "workspace_id": WORKSPACE,
+                    "collection_id": COLLECTION,
+                    "sources": ["banner-rail.txt"],
+                    "providers": {"embedding": [EMBEDDING], "reranking": [RERANKER]},
+                },
+                {
+                    "workspace_id": WORKSPACE,
+                    "collection_id": "intake",
+                    "providers": {"generation": [GENERATOR]},
+                },
+            ]
         credentials.append(
             {
                 "principal": principal,
-                "sha256": hashlib.sha256(token.encode()).hexdigest(),
+                "sha256": hashlib.sha256(tokens[name].encode()).hexdigest(),
                 "grants": archive_grants + home_grants,
-                "role": role,
+                "role": "reader" if name == "analyst" else name,
             }
         )
     (folder / "access.json").write_text(json.dumps({"credentials": credentials}))
+    base_url = model_origin + "/v1"
+    (folder / "endpoints.json").write_text(json.dumps({"endpoints": [{"base_url": base_url}]}))
     for basename, alias in (("embeddings", EMBEDDING), ("generation", GENERATOR)):
         profile: dict[str, object] = {
             "kind": "openai-compatible",
             "model": alias,
             "revision": alias,
-            "base_url": model_origin + "/v1",
+            "base_url": base_url,
         }
         if alias == EMBEDDING:
             profile["dimensions"] = 24
         (folder / f"{basename}.json").write_text(json.dumps({"profiles": {alias: profile}}))
+    return tokens
+
+
+def provision(origin: str, admin: str, trials: list[dict[str, Any]]) -> dict[str, str]:
+    corpus = load_corpus(STUDY)
+    dsn = os.environ["ATLAS_DATABASE_URL"]
+    matrix = Matrix.model_validate(trials[0]["matrix"])
     token_header = {"Authorization": f"Bearer {admin}"}
     api = LocalAPI(origin)
 
@@ -145,9 +167,6 @@ def provision(
         if load_run(dsn, ARCHIVE, result, admin) != trial:
             raise RuntimeError("Persisted trial differs from public archive")
     return {
-        "admin": admin,
-        "writer": writer,
-        "reader": reader,
         "workspace": WORKSPACE,
         "collection": COLLECTION,
         "archive": ARCHIVE,

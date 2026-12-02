@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Session, Settings } from "./workspace";
+import { api as request, type Session, type Settings } from "./workspace";
 
 const credential = "synthetic-session-test-credential";
 const session: Session = {
@@ -192,7 +192,7 @@ it("loads collection-scoped settings and removes old aliases while the new colle
   const library = settings(5);
   library.profiles.embeddings = ["library-model"];
   const annex = settings(11);
-  annex.profiles.embeddings = ["annex-model"];
+  annex.profiles.embeddings = ["annex-model", "retired-model"];
   const lateLibrary = deferredResponse();
   const loadingAnnex = deferredResponse();
   const requestedCollections: (string | null)[] = [];
@@ -200,8 +200,11 @@ it("loads collection-scoped settings and removes old aliases while the new colle
     if (path === "/api/v1/session") return json(twoCollections);
     if (!settingsPath(path, "a")) return;
     if (init.method === "PUT") {
+      expect(
+        new URL(path, window.location.origin).searchParams.get("collection_id"),
+      ).toBe("annex");
       const saved = settings(13, 2);
-      saved.profiles.embeddings = ["workspace-model"];
+      saved.profiles.embeddings = ["annex-model", "workspace-model"];
       return json(saved);
     }
     const collection = new URL(path, window.location.origin).searchParams.get(
@@ -245,6 +248,7 @@ it("loads collection-scoped settings and removes old aliases while the new colle
   expect(value("Result limit")).toBe("13");
   expect(screen.getByRole("option", { name: "annex-model" })).toBeTruthy();
   expect(screen.queryByRole("option", { name: "workspace-model" })).toBeNull();
+  expect(screen.queryByRole("option", { name: "retired-model" })).toBeNull();
 });
 
 it("retains the unsaved draft and makes no settings request on reselecting the active workspace or collection", async () => {
@@ -329,55 +333,62 @@ it("preserves unsaved directory and configuration values after an unchanged visi
   expect(api.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
 });
 
-it("closes the actual source inspector and clears the document list and filter on a source-only revocation", async () => {
-  window.history.replaceState(null, "", "#documents");
-  let revoked = false;
-  const revised = structuredClone(session);
-  revised.workspaces[0].scope_revision = "scope-a-2";
-  const api = serve((path) => {
-    if (path.endsWith("/session")) return json(revoked ? revised : session);
-    if (path.startsWith("/api/v1/workspaces/a/collections/library/documents?"))
-      return json({
-        documents: revoked ? [] : [documentRow],
-        next_cursor: null,
-      });
-    if (path.endsWith("/" + sourceKey + "/revisions/1"))
-      return revoked ? json({ detail: "Unavailable" }, 404) : json(source);
-  });
-  render(<App />);
-  await connect();
-  await screen.findByRole("button", { name: sourceKey });
-  fireEvent.change(screen.getByRole("searchbox"), {
-    target: { value: sourceKey },
-  });
-  fireEvent.click(screen.getByRole("button", { name: sourceKey }));
-  const inspector = await screen.findByRole("dialog", {
-    name: "Source inspector",
-  });
-  expect(await within(inspector).findByText(sectionText)).toBeTruthy();
-  revoked = true;
-  refreshSession();
-  await waitFor(() =>
+it.each(["source grant", "principal"])(
+  "closes the source inspector and clears private documents after the %s changes",
+  async (change) => {
+    window.history.replaceState(null, "", "#documents");
+    let revoked = false;
+    const revised = structuredClone(session);
+    if (change === "source grant")
+      revised.workspaces[0].scope_revision = "scope-a-2";
+    else revised.principal = "replacement operator";
+    const api = serve((path) => {
+      if (path.endsWith("/session")) return json(revoked ? revised : session);
+      if (
+        path.startsWith("/api/v1/workspaces/a/collections/library/documents?")
+      )
+        return json({
+          documents: revoked ? [] : [documentRow],
+          next_cursor: null,
+        });
+      if (path.endsWith("/" + sourceKey + "/revisions/1"))
+        return revoked ? json({ detail: "Unavailable" }, 404) : json(source);
+    });
+    render(<App />);
+    await connect();
+    await screen.findByRole("button", { name: sourceKey });
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: sourceKey },
+    });
+    fireEvent.click(screen.getByRole("button", { name: sourceKey }));
+    const inspector = await screen.findByRole("dialog", {
+      name: "Source inspector",
+    });
+    expect(await within(inspector).findByText(sectionText)).toBeTruthy();
+    revoked = true;
+    refreshSession();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Source inspector" }),
+      ).toBeNull(),
+    );
+    await waitFor(() =>
+      expect(
+        api.mock.calls.filter(([p]) => p.includes("/documents?")),
+      ).toHaveLength(2),
+    );
+    expect(screen.queryByText(sectionText)).toBeNull();
+    expect(screen.queryByRole("button", { name: sourceKey })).toBeNull();
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
     expect(
-      screen.queryByRole("dialog", { name: "Source inspector" }),
-    ).toBeNull(),
-  );
-  await waitFor(() =>
-    expect(
-      api.mock.calls.filter(([p]) => p.includes("/documents?")),
-    ).toHaveLength(2),
-  );
-  expect(screen.queryByText(sectionText)).toBeNull();
-  expect(screen.queryByRole("button", { name: sourceKey })).toBeNull();
-  expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
-  expect(
-    (
-      screen.getByRole("combobox", {
-        name: "Switch workspace",
-      }) as HTMLSelectElement
-    ).value,
-  ).toBe("a");
-});
+      (
+        screen.getByRole("combobox", {
+          name: "Switch workspace",
+        }) as HTMLSelectElement
+      ).value,
+    ).toBe("a");
+  },
+);
 
 it("keeps the credential out of persistent storage and loses private workspace state on sign-out", async () => {
   serve();
@@ -443,3 +454,189 @@ it("ignores an older session rejection after switching to a freshly authorized w
   ).toBe("b");
   expect(value("Result limit")).toBe("17");
 });
+
+it.each([401, 403])(
+  "handles a current workspace HTTP %i by clearing private fields",
+  async (status) => {
+    serve((path, init) => {
+      if (settingsPath(path, "a") && init.method === "PUT")
+        return json({ detail: "Denied" }, status);
+    });
+    render(<App />);
+    await connect();
+    await screen.findByLabelText("Result limit");
+    fireEvent.change(screen.getByLabelText("Result limit"), {
+      target: { value: "7" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save configuration" }));
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Workspace name")).toBeNull(),
+    );
+    expect(
+      screen.queryByRole("combobox", { name: "Switch workspace" }),
+    ).toBeNull();
+    expect(screen.queryByText(session.principal)).toBeNull();
+    if (status === 401) {
+      expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+      expect(screen.getByRole("alert").textContent).toMatch(
+        /expired or was revoked/i,
+      );
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Recheck session" }));
+      await screen.findByLabelText("Workspace name");
+      await waitFor(() => expect(value("Result limit")).toBe("5"));
+    }
+  },
+);
+
+it("hides private configuration after a failed session refresh and rechecks the credential before restoring it", async () => {
+  let confirms = 0;
+  const second = deferredResponse();
+  const access = serve((path) => {
+    if (path === "/api/v1/session" && ++confirms === 2) return second.promise;
+  });
+  render(<App />);
+  await connect();
+  await screen.findByLabelText("Result limit");
+  refreshSession();
+  await act(async () =>
+    second.resolve(json({ detail: "Service unavailable" }, 503)),
+  );
+  expect(screen.queryByDisplayValue("Team A")).toBeNull();
+  expect(screen.queryByText(session.principal)).toBeNull();
+  expect(screen.getByRole("alert").textContent).toMatch(/unable to verify/i);
+  expect(access.mock.calls.filter(([p]) => settingsPath(p, "a"))).toHaveLength(
+    1,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Recheck session" }));
+  await waitFor(() => expect(value("Result limit")).toBe("5"));
+  expect(confirms).toBe(3);
+  expect(screen.queryByRole("button", { name: "Recheck session" })).toBeNull();
+});
+
+it("removes a withdrawn model from an unsaved draft while retaining unrelated edits at the same revision", async () => {
+  const first = settings(5);
+  first.profiles.embeddings = ["initial-model"];
+  let published = first;
+  serve((path) => (settingsPath(path, "a") ? json(published) : undefined));
+  render(<App />);
+  await connect();
+  await screen.findByRole("option", { name: "initial-model" });
+  fireEvent.change(screen.getByLabelText("Embedding model"), {
+    target: { value: "initial-model" },
+  });
+  fireEvent.change(screen.getByLabelText("Retrieval strategy"), {
+    target: { value: "hybrid" },
+  });
+  fireEvent.change(screen.getByLabelText("Result limit"), {
+    target: { value: "23" },
+  });
+  published = settings(5);
+  refreshSession();
+  await waitFor(() => expect(value("Retrieval strategy")).toBe("lexical"));
+  expect(value("Embedding model")).toBe("");
+  expect(screen.queryByText(/initial-model/)).toBeNull();
+  expect(value("Result limit")).toBe("23");
+});
+
+it("retains traces only for typed inference failures on authenticated inference routes", async () => {
+  const trace = { stage: "generation", latency_ms: { generation: 30 } };
+  const cases = [
+    {
+      path: "answers",
+      status: 504,
+      code: "inference_timeout",
+      expected: trace,
+    },
+    {
+      path: "rerank",
+      status: 503,
+      code: "provider_unavailable",
+      expected: trace,
+    },
+    {
+      path: "answers",
+      status: 502,
+      code: "invalid_model_output",
+      expected: trace,
+    },
+    {
+      path: "answers",
+      status: 401,
+      code: "inference_timeout",
+      expected: undefined,
+    },
+    {
+      path: "answers",
+      status: 403,
+      code: "access_changed",
+      expected: undefined,
+    },
+    {
+      path: "answers",
+      status: 503,
+      code: "storage_unavailable",
+      expected: undefined,
+    },
+    {
+      path: "search",
+      status: 504,
+      code: "inference_timeout",
+      expected: undefined,
+    },
+  ];
+  const mock = vi.fn();
+  vi.stubGlobal("fetch", mock);
+  for (const { path, status, code, expected } of cases) {
+    mock.mockResolvedValueOnce(json({ code, trace }, status));
+    await expect(
+      request(credential, "/api/v1/workspaces/a/" + path, { method: "POST" }),
+    ).rejects.toMatchObject({ status, code, trace: expected });
+  }
+});
+
+it.each([
+  { global: true, header: "60" },
+  { global: false, header: "Mon, 01 Jan 2001 00:01:00 GMT" },
+])(
+  "honors Retry-After $header for the whole service or the bounded inference stage",
+  async ({ global, header }) => {
+    const start = Date.UTC(global ? 2000 : 2001, 0, 1);
+    const time = vi.spyOn(Date, "now").mockReturnValue(start);
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: global ? "request_limit" : "inference_capacity",
+          }),
+          {
+            status: 429,
+            headers: { "Retry-After": header },
+          },
+        ),
+      )
+      .mockImplementation(() => Promise.resolve(json({})));
+    vi.stubGlobal("fetch", mock);
+    const endpoint = "/api/v1/workspaces/a/answers";
+    await expect(
+      request(credential, endpoint, { method: "POST" }),
+    ).rejects.toThrow("60 seconds");
+    time.mockReturnValue(start + 35000);
+    await expect(
+      request(credential, endpoint, { method: "POST" }),
+    ).rejects.toThrow("25 seconds");
+    expect(mock).toHaveBeenCalledTimes(1);
+    if (global)
+      await expect(request(credential, "/api/v1/session")).rejects.toThrow(
+        "25 seconds",
+      );
+    else
+      await expect(request(credential, "/api/v1/session")).resolves.toEqual({});
+    time.mockReturnValue(start + 60000);
+    await expect(
+      request(credential, endpoint, { method: "POST" }),
+    ).resolves.toEqual({});
+    expect(mock).toHaveBeenCalledTimes(global ? 2 : 3);
+  },
+);

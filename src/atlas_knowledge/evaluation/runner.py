@@ -30,7 +30,7 @@ from atlas_knowledge.evaluation.validation import (
 from atlas_knowledge.infrastructure.embeddings import get_provider
 from atlas_knowledge.infrastructure.generation import get_generator
 from atlas_knowledge.infrastructure.reranking import get_reranker
-from atlas_knowledge.presentation.access import ID_PATTERN, authorize_collections
+from atlas_knowledge.presentation.access import ID_PATTERN, ModelSelection, authorize_collections
 from atlas_knowledge.presentation.responses import DocumentResponse
 from atlas_knowledge.presentation.search import (
     PRE_INFERENCE_REJECTION_HEADER,
@@ -101,10 +101,12 @@ class _Session:
         self.client, self.token, self.workspace = client, token, workspace
         self.collections, self.sources = collections, sources
 
-    def authorize(self) -> None:
+    def authorize(self, collections: list[str] | None = None, models: ModelSelection = ()) -> None:
         auth = HTTPAuthorizationCredentials(scheme="Bearer", credentials=self.token)
         try:
-            scope = authorize_collections(self.workspace, self.collections, auth)
+            scope = authorize_collections(
+                self.workspace, collections or self.collections, auth, models=models, write=True
+            )
         except HTTPException:
             raise EvaluationIntegrityError(
                 "Evaluation credentials do not grant the required scope."
@@ -151,6 +153,7 @@ class _Session:
         # Never retain submitted values, validation requests, free-form errors or upstream bodies.
         safe_codes = {
             "embedding_unavailable",
+            "embedding_timeout",
             "storage_unavailable",
             "incomplete_index",
             "revision_conflict",
@@ -441,6 +444,13 @@ def run_matrix(
     started = datetime.now(UTC).isoformat()
     session = _Session(client, token, workspace_id, collection_ids, set(sources))
     session.authorize()
+    for variant in matrix.variants:
+        selection: ModelSelection = (("generation", matrix.generator),)
+        if variant.embedding:
+            selection += (("embedding", variant.embedding),)
+        if variant.reranker:
+            selection += (("reranking", variant.reranker),)
+        session.authorize([plan[variant.chunking]], selection)
     models = configured_models(matrix) if expected_models is None else expected_models
     base = f"/api/v1/workspaces/{workspace_id}"
     with transaction(dsn) as conn:

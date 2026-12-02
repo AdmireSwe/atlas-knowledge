@@ -109,12 +109,19 @@ def main() -> None:
     credential = {
         "sha256": hashlib.sha256(token.encode()).hexdigest(),
         "principal": "persistence-probe",
+        "role": "writer" if args.phase == "write" else "reader",
         "grants": [
-            {"workspace_id": WORKSPACE, "collection_id": COLLECTION},
+            {
+                "workspace_id": WORKSPACE,
+                "collection_id": COLLECTION,
+                "sources": ["restart-probe"],
+                "providers": {"embedding": ["restart-fixture"]},
+            },
             {
                 "workspace_id": EVAL_WORKSPACE,
                 "collection_id": evaluation_collection,
                 "sources": list(corpus.documents),
+                "providers": {"generation": [matrix.generator]},
             },
         ],
     }

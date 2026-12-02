@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.."
 project="atlas-workspace-$(python -c 'from uuid import uuid4; print(uuid4().hex)')"
 scratch_dir=$(mktemp -d)
 export ATLAS_DB_PORT=0
+export ATLAS_ENVIRONMENT=production ATLAS_MAX_IN_FLIGHT=12
+# The fixture supplies every model endpoint and credential policy in its private directory.
+unset ATLAS_RERANKER_MODEL_FILE ATLAS_RATE_CARD_FILE
 ATLAS_DB_PASSWORD=$(python -c 'import secrets; print(secrets.token_hex(32))')
 export ATLAS_DB_PASSWORD
 compose=(docker compose --env-file /dev/null -p "$project" -f deployment/compose.yaml)

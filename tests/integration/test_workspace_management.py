@@ -16,6 +16,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 
 from atlas_knowledge.api import app
+from atlas_knowledge.infrastructure import generation
 from atlas_knowledge.presentation import documents, management
 from atlas_knowledge.presentation.access import Credential, check_document, resolve_credential
 
@@ -55,6 +56,8 @@ def study(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Study]:
         {"workspace_id": workspace, "collection_id": "restricted", "sources": []},
         {"workspace_id": other, "collection_id": "papers"},
     ]
+    for grant in grants:
+        grant["providers"] = {"embedding": ["vector"], "generation": ["writer"]}
     principal = {
         "sha256": hashlib.sha256(b"admin").hexdigest(),
         "principal": "librarian",
@@ -69,7 +72,11 @@ def study(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Study]:
     }
     access = tmp_path / "access.json"
     legacy = {key: value for key, value in member.items() if key != "role"}
-    legacy.update(principal="editor", sha256=hashlib.sha256(b"legacy").hexdigest())
+    legacy.update(
+        principal="editor",
+        sha256=hashlib.sha256(b"legacy").hexdigest(),
+        grants=[{k: v for k, v in grant.items() if k != "providers"} for grant in grants[:3]],
+    )
     access.write_text(json.dumps({"credentials": [principal, member, legacy]}))
     models = tmp_path / "generation.json"
     models.write_text(
@@ -191,9 +198,9 @@ def test_reader_write_denial_and_legacy_writer_role(study: Study) -> None:
             headers={**auth(role), "Content-Type": "text/plain"},
         )
         assert response.status_code == expected
-        # A writer can reach profile resolution. A reader must be denied before it.
+        # Only the legacy writer has an implicit grant for this unconfigured profile.
         index = study.client.post(doc + "/embeddings", headers=auth(role), json=build)
-        assert index.status_code == (403 if role == "member" else 503)
+        assert index.status_code == (503 if role == "legacy" else 403)
     assert study.client.get(doc, headers=auth("member")).status_code == 200
     legacy = study.client.get("/api/v1/session", headers=auth("legacy")).json()
     assert legacy["role"] == "writer"
@@ -203,18 +210,17 @@ def test_reader_write_denial_and_legacy_writer_role(study: Study) -> None:
     )
 
 
-@pytest.mark.parametrize("unsupported", ["admin_workspaces", "expires_at", "providers"])
-def test_unimplemented_policy_fields_fail_closed(study: Study, unsupported: str) -> None:
+def test_unknown_policy_fields_and_expired_credentials_fail_closed(study: Study) -> None:
     config = json.loads(study.access.read_text())
     admin = config["credentials"][0]
-    if unsupported == "providers":
-        admin["grants"][0]["providers"] = {"generation": ["writer"]}
-    else:
-        admin[unsupported] = (
-            [study.workspace] if unsupported == "admin_workspaces" else "2020-01-01T00:00:00Z"
-        )
+    admin["expires_at"] = "2020-01-01T00:00:00Z"
     study.access.write_text(json.dumps(config))
-    assert study.client.get("/api/v1/session", headers=auth("admin")).status_code == 503
+    for path in ("/api/v1/session", study.url + "/settings"):
+        assert study.client.get(path, headers=auth("admin")).status_code == 401
+    assert study.client.get("/api/v1/session", headers=auth("member")).status_code == 200
+    admin["admin_workspaces"] = [study.workspace]
+    study.access.write_text(json.dumps(config))
+    assert study.client.get("/api/v1/session", headers=auth("member")).status_code == 503
 
 
 def test_document_write_rolls_back_if_writer_role_is_revoked_before_commit(
@@ -355,7 +361,7 @@ def test_settings_are_bounded_versioned_and_do_not_disclose_operator_secrets(stu
     retired = study.get_settings()
     assert (
         retired["profiles"]["generators"] == []
-        and retired["defaults"]["generation_profile"] == "writer"
+        and retired["defaults"]["generation_profile"] is None
     )
     assert (
         study.client.put(
@@ -400,3 +406,139 @@ def test_concurrent_settings_edits_and_revocation_rollback(
         json={"expected_revision": 1, "defaults": {**current["defaults"], "limit": 9}},
     )
     assert denied.status_code == 403 and study.get_settings() == current
+
+
+def test_per_source_model_grants_scope_settings_and_session_revision(study: Study) -> None:
+    path = study.url + "/settings"
+    initial = study.get_settings()
+    selected = {
+        **initial["defaults"],
+        "strategy": "hybrid",
+        "embedding_profile": "vector",
+        "generation_profile": "writer",
+    }
+    assert (
+        study.client.put(
+            path,
+            headers=auth("admin"),
+            json={"expected_revision": 0, "defaults": selected},
+        ).status_code
+        == 200
+    )
+    config = json.loads(study.access.read_text())
+    member = config["credentials"][1]
+    admin = config["credentials"][0]
+    for credential in (member, admin):
+        maps, notes, inbox = credential["grants"][:3]
+        maps["providers"] = {"embedding": ["vector"]}
+        notes["providers"] = {"generation": ["writer"]}
+        inbox["providers"] = {}
+    study.access.write_text(json.dumps(config))
+
+    def scope_revision() -> str:
+        workspace = study.client.get("/api/v1/session", headers=auth("member")).json()[
+            "workspaces"
+        ][0]
+        return str(workspace["scope_revision"])
+
+    first_scope = scope_revision()
+    for collection in ("maps", "inbox"):
+        answer = study.client.get(
+            path, params={"collection_id": collection}, headers=auth("member")
+        )
+        assert answer.status_code == 200
+        data = answer.json()
+        assert data["defaults"]["generation_profile"] is None
+        if collection == "maps":
+            assert data["profiles"] == initial["profiles"]
+            assert data["defaults"]["strategy"] == "hybrid"
+        else:
+            assert data["profiles"] == {"embeddings": [], "generators": [], "rerankers": []}
+            assert data["defaults"]["embedding_profile"] is None
+            assert data["defaults"]["strategy"] == "lexical"
+        saved = study.client.put(
+            path,
+            params={"collection_id": collection},
+            headers=auth("admin"),
+            json={"expected_revision": 1, "defaults": selected},
+        )
+        assert saved.status_code == 422
+
+    # Swap the allowed purposes across sources; the independently visible alias lists do not change.
+    maps, notes = member["grants"][:2]
+    maps["providers"], notes["providers"] = notes["providers"], maps["providers"]
+    study.access.write_text(json.dumps(config))
+    assert scope_revision() != first_scope
+    assert study.get_settings()["revision"] == 1
+
+    # An empty source grant cannot contribute a model alias to discovery. Legacy credentials
+    # retain development compatibility when both role and provider bindings were omitted.
+    maps["sources"] = []
+    study.access.write_text(json.dumps(config))
+    assert study.get_settings()["profiles"]["generators"] == []
+    legacy = study.client.get(path, headers=auth("legacy")).json()
+    assert legacy["defaults"] == selected
+
+
+def test_revoking_model_grant_prevents_commit_and_stale_settings_response(
+    study: Study,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = study.url + "/settings"
+    initial = study.get_settings()
+    first = resolve_credential
+    checks = 0
+
+    def revoke(auth: HTTPAuthorizationCredentials | None) -> Credential:
+        nonlocal checks
+        checks += 1
+        if checks == 2:
+            config = json.loads(study.access.read_text())
+            for grant in config["credentials"][0]["grants"]:
+                grant["providers"] = {}
+            study.access.write_text(json.dumps(config))
+        return first(auth)
+
+    monkeypatch.setattr(management, "resolve_credential", revoke)
+    request = {
+        "expected_revision": 0,
+        "defaults": {**initial["defaults"], "generation_profile": "writer"},
+    }
+    policy = study.access.read_text()
+    assert study.client.put(path, headers=auth("admin"), json=request).status_code == 422
+    assert study.get_settings()["revision"] == 0
+    study.access.write_text(policy)
+    checks = 0
+    denied = study.client.get(path, headers=auth("admin"))
+    assert denied.status_code == 403 and "writer" not in denied.text
+
+
+def test_settings_edit_rolls_back_if_policy_changes_while_loading_profiles(
+    study: Study,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    initial = study.get_settings()
+    original = generation.configured_aliases
+    loads = 0
+
+    def revoke_during_precommit() -> list[str]:
+        nonlocal loads
+        loads += 1
+        if loads == 2:
+            policy = json.loads(study.access.read_text())
+            for grant in policy["credentials"][0]["grants"]:
+                grant["providers"] = {}
+            study.access.write_text(json.dumps(policy))
+        return original()
+
+    monkeypatch.setattr(generation, "configured_aliases", revoke_during_precommit)
+    reply = study.client.put(
+        study.url + "/settings",
+        headers=auth("admin"),
+        json={
+            "expected_revision": 0,
+            "defaults": {**initial["defaults"], "generation_profile": "writer"},
+        },
+    )
+    assert reply.status_code == 403
+    assert study.get_settings() == initial

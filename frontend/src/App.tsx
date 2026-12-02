@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -10,8 +11,9 @@ import {
 import {
   api,
   ApiError,
-  base,
   Icon,
+  observeWorkspaceAccess,
+  settingsPath,
   type PageProps,
   type Session,
   type Settings,
@@ -205,6 +207,7 @@ export function App() {
     [settings, setSettings] = useState<Settings | null>(null);
   const [problem, setProblem] = useState(""),
     [source, setSource] = useState<SourceRef | null>(null);
+  const [sessionProblem, setSessionProblem] = useState("");
   const [loadKey, setLoadKey] = useState(0);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
@@ -302,9 +305,34 @@ export function App() {
   }
   function logout() {
     setAuth(null);
+    setSessionProblem("");
     selectWorkspace(publicWorkspace);
     go("overview");
   }
+  function expireSession() {
+    setAuth(null);
+    selectWorkspace(publicWorkspace);
+    setSessionProblem(
+      "Your credential has expired or was revoked. Reconnect to continue.",
+    );
+  }
+  function suspendSession(token: string, message: string) {
+    invalidateScope();
+    setAuth({ token, session: { principal: "", workspaces: [] } });
+    setSessionProblem(message);
+  }
+  useLayoutEffect(() => {
+    if (!token || !workspace.id) return;
+    return observeWorkspaceAccess(token, (status) => {
+      if (epoch.current !== requestEpoch) return;
+      if (status === 401) expireSession();
+      else
+        suspendSession(
+          token,
+          "Access was denied. Recheck your session to load its current grants.",
+        );
+    });
+  }, [token, workspace.id, requestEpoch]);
   const refreshNumber = useRef(0);
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -320,6 +348,7 @@ export function App() {
       const s = await api<Session>(token, "/api/v1/session");
       if (!isCurrent()) return;
       setAuth({ token, session: s });
+      setSessionProblem("");
       const w = s.workspaces.find((x) => x.id === ws);
       if (!w) {
         selectWorkspace(s.workspaces[0] ?? publicWorkspace);
@@ -329,8 +358,11 @@ export function App() {
         ? collection
         : (w.collections[0]?.id ?? "");
       if (
+        s.principal !== auth?.session.principal ||
+        s.role !== auth?.session.role ||
         w.scope_revision !== workspace.scope_revision ||
         w.can_admin !== workspace.can_admin ||
+        w.can_write !== workspace.can_write ||
         nextCollection !== collection
       ) {
         invalidateScope();
@@ -340,12 +372,24 @@ export function App() {
     } catch (e) {
       if (!isCurrent()) return;
       if (e instanceof ApiError && e.status === 401) {
-        setAuth(null);
-        selectWorkspace(publicWorkspace);
+        expireSession();
+      } else {
+        const detail =
+          e instanceof Error ? e.message : "The service is unavailable.";
+        suspendSession(token, "Unable to verify your session. " + detail);
       }
       throw e;
     }
-  }, [token, ws, collection, workspace.scope_revision, workspace.can_admin]);
+  }, [
+    token,
+    ws,
+    collection,
+    auth?.session.principal,
+    auth?.session.role,
+    workspace.scope_revision,
+    workspace.can_admin,
+    workspace.can_write,
+  ]);
   useEffect(() => {
     if (!token) return;
     const active = () => {
@@ -360,15 +404,14 @@ export function App() {
     };
   }, [token, refresh]);
   useEffect(() => {
-    if (!token || !ws) return;
+    if (!token || !workspace.id) return;
     const c = new AbortController();
     const startedEpoch = epoch.current;
     const isCurrent = () => !c.signal.aborted && epoch.current === startedEpoch;
-    const query = collection
-      ? "?collection_id=" + encodeURIComponent(collection)
-      : "";
     setProblem("");
-    api<Settings>(token, base(ws) + "/settings" + query, { signal: c.signal })
+    api<Settings>(token, settingsPath(workspace.id, collection), {
+      signal: c.signal,
+    })
       .then((d) => {
         if (isCurrent())
           setSettings((previous) =>
@@ -382,11 +425,11 @@ export function App() {
         }
       });
     return () => c.abort();
-  }, [token, ws, collection, loadKey]);
+  }, [token, workspace.id, collection, loadKey]);
   const ctx: PageProps = {
-    token,
+    token: workspace.id ? token : "",
     workspace,
-    collection,
+    collection: workspace.id ? collection : "",
     settings,
     onSource: setSource,
   };
@@ -404,7 +447,7 @@ export function App() {
     </a>
   );
   const protectedPage = page !== "overview" && page !== "evaluations";
-  const active = !protectedPage || !!(token && ws);
+  const active = !protectedPage || !!(token && workspace.id);
   return (
     <div className="app">
       <a
@@ -514,12 +557,14 @@ export function App() {
             {auth ? (
               <>
                 <div>
-                  <b>{auth.session.principal}</b>
+                  <b>{auth.session.principal || "Session unverified"}</b>
                   <small>
                     {auth.session.role
                       ? auth.session.role[0].toUpperCase() +
                         auth.session.role.slice(1)
-                      : "Authenticated"}
+                      : sessionProblem
+                        ? "Verification required"
+                        : "Authenticated"}
                   </small>
                 </div>
                 <button title="Sign out" aria-label="Sign out" onClick={logout}>
@@ -595,14 +640,21 @@ export function App() {
         <main
           id="main-content"
           tabIndex={-1}
-          key={JSON.stringify([
-            ws,
-            collection,
-            workspace.scope_revision,
-            !!token,
-            page,
-          ])}
+          key={JSON.stringify([ws, collection, requestEpoch, !!token, page])}
         >
+          {sessionProblem && (
+            <div className="notice error" role="alert">
+              {sessionProblem}{" "}
+              {auth && (
+                <button
+                  className="soft-btn"
+                  onClick={() => void refresh().catch(() => {})}
+                >
+                  Recheck session
+                </button>
+              )}
+            </div>
+          )}
           {problem && (
             <div className="notice error" role="alert">
               {problem}{" "}
@@ -637,7 +689,20 @@ export function App() {
                   )
                     setSettings((current) =>
                       current && current.revision <= saved.revision
-                        ? { ...saved, profiles: current.profiles }
+                        ? {
+                            ...saved,
+                            profiles: {
+                              embeddings: saved.profiles.embeddings.filter(
+                                (p) => current.profiles.embeddings.includes(p),
+                              ),
+                              rerankers: saved.profiles.rerankers.filter((p) =>
+                                current.profiles.rerankers.includes(p),
+                              ),
+                              generators: saved.profiles.generators.filter(
+                                (p) => current.profiles.generators.includes(p),
+                              ),
+                            },
+                          }
                         : current,
                     );
                 }}
@@ -653,18 +718,24 @@ export function App() {
                   <Icon name={pages[page][1]} size={28} />
                 </div>
                 <h2>
-                  {auth ? "No workspace grants" : "Connect to your workspace"}
+                  {auth && sessionProblem
+                    ? "Workspace access paused"
+                    : auth
+                      ? "No workspace grants"
+                      : "Connect to your workspace"}
                 </h2>
                 <p>
-                  {auth
-                    ? "This credential has no accessible workspace. Contact your operator to request a grant."
-                    : "Use your access token to open your authorized " +
-                      (page === "documents"
-                        ? "document library"
-                        : page === "research"
-                          ? "research workspace"
-                          : "workspace configuration") +
-                      "."}
+                  {auth && sessionProblem
+                    ? "Recheck the session or connect with another credential."
+                    : auth
+                      ? "This credential has no accessible workspace. Contact your operator to request a grant."
+                      : "Use your access token to open your authorized " +
+                        (page === "documents"
+                          ? "document library"
+                          : page === "research"
+                            ? "research workspace"
+                            : "workspace configuration") +
+                        "."}
                 </p>
                 <button
                   className="primary-btn"
@@ -682,6 +753,7 @@ export function App() {
         <Connect
           onClose={() => setConnect(false)}
           onDone={(t, s) => {
+            setSessionProblem("");
             setAuth({ token: t, session: s });
             selectWorkspace(s.workspaces[0] ?? publicWorkspace);
             setConnect(false);
