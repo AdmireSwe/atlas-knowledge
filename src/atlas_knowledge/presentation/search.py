@@ -260,6 +260,7 @@ def database_url() -> str:
 
 
 MAX_REQUEST_BYTES = 1024 * 1024
+PRE_INFERENCE_REJECTION_HEADER = "X-Atlas-Pre-Inference-Rejection"
 build_slots = BoundedSemaphore(2)
 
 
@@ -279,7 +280,11 @@ class RetrievalRoute(APIRoute):
                 if length < 0:
                     raise HTTPException(400, "Invalid Content-Length.")
                 if length > MAX_REQUEST_BYTES:
-                    raise HTTPException(413, "Retrieval request exceeds the byte limit.")
+                    raise HTTPException(
+                        413,
+                        "Retrieval request exceeds the byte limit.",
+                        headers={PRE_INFERENCE_REJECTION_HEADER: "1"},
+                    )
             size = 0
             deadline = asyncio.get_running_loop().time() + 30
 
@@ -292,7 +297,11 @@ class RetrievalRoute(APIRoute):
                     raise HTTPException(408, "Retrieval request body timed out.") from None
                 size += len(message.get("body", b""))
                 if size > MAX_REQUEST_BYTES:
-                    raise HTTPException(413, "Retrieval request exceeds the byte limit.")
+                    raise HTTPException(
+                        413,
+                        "Retrieval request exceeds the byte limit.",
+                        headers={PRE_INFERENCE_REJECTION_HEADER: "1"},
+                    )
                 return message
 
             try:
@@ -307,7 +316,7 @@ class RetrievalRoute(APIRoute):
                     json.dumps({"detail": errors}),
                     status_code=422,
                     media_type="application/json",
-                    headers={"Cache-Control": "no-store"},
+                    headers={"Cache-Control": "no-store", PRE_INFERENCE_REJECTION_HEADER: "1"},
                 )
 
         return handle

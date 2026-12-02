@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from decimal import Decimal
 from pathlib import Path
@@ -151,8 +152,10 @@ def verify_support(
     return flags
 
 
-def section_span(raw: Row, hit: Row) -> str:
-    doc = raw["publications"][hit["collection_id"]][hit["source_key"]]
+def candidate_chunk(raw: Row, hit: Row, *, label: str = "locator") -> tuple[Row, Row]:
+    doc = raw["publications"].get(hit["collection_id"], {}).get(hit["source_key"])
+    if doc is None:
+        raise ValueError(f"{label}: candidate is outside the archived source set.")
     for field in (
         "workspace_id",
         "collection_id",
@@ -163,9 +166,16 @@ def section_span(raw: Row, hit: Row) -> str:
         "document_id",
         "representation_id",
     ):
-        check(f"locator.{field}", hit[field], doc[field])
-    check("locator.profile", hit["profile_fingerprint"], doc["profile"]["fingerprint"])
-    chunk = doc["chunks"][hit["chunk_ordinal"]]
+        check(f"{label}.{field}", hit[field], doc[field])
+    check(label + ".profile", hit["profile_fingerprint"], doc["profile"]["fingerprint"])
+    ordinal = hit["chunk_ordinal"]
+    if type(ordinal) is not int or not 0 <= ordinal < len(doc["chunks"]):
+        raise ValueError(f"{label}: chunk ordinal is outside its archived representation.")
+    return doc, doc["chunks"][ordinal]
+
+
+def section_span(raw: Row, hit: Row) -> str:
+    doc, chunk = candidate_chunk(raw, hit)
     check("locator.section", hit["section_ordinal"], chunk["section_ordinal"])
     section = doc["sections"][hit["section_ordinal"]]
     check("locator.page", hit["page"], section["page"])
@@ -173,6 +183,42 @@ def section_span(raw: Row, hit: Row) -> str:
     check("locator.chunk content", chunk["text"], section["text"][chunk["start"] : chunk["end"]])
     text: str = section["text"]
     return text[hit["start"] : hit["end"]]
+
+
+def verify_rankings(raw: Row, record: Row, cell: str) -> None:
+    retrieval = record["retrieval"]
+    for stage, hits in {
+        **retrieval["inputs"],
+        "final": retrieval["hits"],
+        "reranked": record.get("reranked") or [],
+    }.items():
+        seen = set()
+        for rank, hit in enumerate(hits, 1):
+            path = f"{cell}.{stage}[{rank - 1}]"
+            _, chunk = candidate_chunk(raw, hit, label=path)
+            check(path + ".rank", hit["rank"], rank)
+            identity = (hit["representation_id"], hit["chunk_ordinal"])
+            if identity in seen or not math.isfinite(hit["score"]):
+                raise ValueError(f"{path}: duplicate candidate or nonfinite score.")
+            seen.add(identity)
+            if stage in ("final", "reranked"):
+                check(path + ".end", hit["end"], chunk["end"])
+                text = section_span(raw, hit)
+                if stage == "final":
+                    check(path + ".text", hit["text"], text)
+                else:
+                    origin = hit["retrieval_rank"]
+                    if type(origin) is not int or not 1 <= origin <= len(retrieval["hits"]):
+                        raise ValueError(
+                            f"{path}: reranked candidate names an invalid original rank."
+                        )
+                    source = retrieval["hits"][origin - 1]
+                    check(
+                        path + ".origin",
+                        (source["representation_id"], source["chunk_ordinal"]),
+                        identity,
+                    )
+                    check(path + ".original score", hit["retrieval_score"] == source["score"], True)
 
 
 def observations(
@@ -204,17 +250,48 @@ def observations(
         error = row.get("error_code")
         status = row["http_status"]
         wall = row["wall_ms"]
-        generated = (
-            "generation" in times
-            or rec.get("stage") == "generation"
-            or (not indexing and status is None)
+        # Classify definite exclusions, leaving an opaque failure as possibly billed.
+        observed_generation = (
+            rec.get("stage") == "generation"
+            or "generation" in times
+            or any(v is not None for v in (rec.get("usage") or {}).values())
         )
+        rejected_before_retrieval = (
+            (status, error)
+            in {
+                (413, "answer_request_too_large"),
+                (422, "answer_request_invalid"),
+                (429, "answer_capacity_exhausted"),
+            }
+            and not indexing
+            and not probe
+        )
+        before_generation = (
+            rec.get("stage") == "reranking"
+            or (
+                status == 200
+                and rec.get("status") == "insufficient_evidence"
+                and rec.get("evidence") == []
+            )
+            or rejected_before_retrieval
+            or (status, error)
+            in {
+                (409, "incomplete_index"),
+                (503, "embedding_unavailable"),
+                (503, "storage_unavailable"),
+            }
+        )
+        generated = not indexing and (observed_generation or not before_generation)
         if probe:
             if row.get("probe_wall_ms") is None:
                 continue
             error = row["probe_error_code"]
             status = (
-                504 if error in ("client_timeout", "inference_timeout") else (500 if error else 200)
+                408
+                if error == "http_408"
+                else 504
+                if error in ("client_timeout", "inference_timeout", "http_504")
+                else (500 if error else 200)
             )
             wall = row["probe_wall_ms"]
             rec = (row.get("retrieval_probe") or {}).get("retrieval", {})
@@ -232,6 +309,7 @@ def observations(
                 or (rec.get("model") if rec.get("stage") == "generation" else None),
                 "generated": generated,
                 "embedded": has_embedding,
+                "before_retrieval": rejected_before_retrieval,
                 "embedding_tokens": tokens,
                 "embedding_model": {key: space[key] for key in ("provider", "model", "revision")}
                 if space
@@ -281,7 +359,7 @@ def billing(row: Row, card: Row | None, *, embedded: bool) -> tuple[Row, Row]:
         applicable.update({k: v for k, v in usage.items() if k != "embedding_tokens"})
         applicable["generation_cost"] = generated
         costs.append(generated)
-    if embedded:
+    if embedded and not row["before_retrieval"]:
         applicable.update(embedding_cost=vector_fee, embedding_tokens=row["embedding_tokens"])
         costs.append(vector_fee)
     if costs:
@@ -507,8 +585,7 @@ def audit(raw: Row, report: Row, dataset: Path) -> None:
                 hits = (
                     ranked["reranked"] if method == "hybrid_rerank" else ranked["retrieval"]["hits"]
                 )
-                for hit in ranked["retrieval"]["hits"]:
-                    check("returned immutable text", hit["text"], section_span(raw, hit))
+                verify_rankings(raw, ranked, f"{variant}/{qid}")
                 documents = [h["source_key"] for h in hits]
                 check("result rank order", [h["rank"] for h in hits], list(range(1, len(hits) + 1)))
                 check("reported ranking", cell["ranked_sources"], documents)
@@ -568,7 +645,129 @@ def audit(raw: Row, report: Row, dataset: Path) -> None:
     print(f"Verified {len(cells)} query/variant records across {len(methods)} variants.")
 
 
-def compare_runs(first: Row, second: Row, *, require_identical: bool = False) -> None:
+# Candidate scores may differ slightly on another CPU/runtime. All other fields are exact.
+SCORE_ABS_TOL = 1e-7
+SCORE_REL_TOL = 1e-6
+_MISSING = object()
+
+
+def display_value(value: object, field: str) -> str:
+    if value is _MISSING:
+        return "<missing>"
+    if value is None or isinstance(value, (bool, int, float)):
+        return str(value)
+    # Operator metadata, passages, citations and model replies can contain private text.
+    if isinstance(value, str):
+        if (
+            field
+            in {"document_id", "version_id", "representation_id", "digest", "profile_fingerprint"}
+            and all(c in "0123456789abcdef-" for c in value)
+            and len(value) in (36, 64)
+        ):
+            return value
+        return f"string(len={len(value)}, sha256={digest(value)[:16]})"
+    if isinstance(value, dict) and {"document_id", "chunk_ordinal"} <= value.keys():
+        doc = display_value(value["document_id"], "document_id")
+        ordinal = display_value(value["chunk_ordinal"], "chunk_ordinal")
+        return f"document={doc},chunk={ordinal}"
+    return f"{type(value).__name__}(sha256={digest(value)[:16]})"
+
+
+def differences(
+    path: str, want: Any, got: Any, *, candidate_scores: bool = False
+) -> list[tuple[str, bool]]:
+    """Return each changed field and whether it is an admissible numeric score drift."""
+    if isinstance(want, dict) and isinstance(got, dict):
+        result = []
+        for key in sorted(want.keys() | got.keys()):
+            # A user-defined metadata key is itself potentially private.
+            name = digest(key)[:16] if ".metadata" in path else key
+            result.extend(
+                differences(
+                    f"{path}.{name}",
+                    want.get(key, _MISSING),
+                    got.get(key, _MISSING),
+                    candidate_scores=candidate_scores,
+                )
+            )
+        return result
+    if isinstance(want, list) and isinstance(got, list):
+        result = []
+        if len(want) != len(got):
+            result.append((f"{path}.length expected={len(want)} actual={len(got)}", False))
+        for index, (a, b) in enumerate(zip(want, got, strict=False)):
+            result.extend(differences(f"{path}[{index}]", a, b, candidate_scores=candidate_scores))
+        for index in range(min(len(want), len(got)), max(len(want), len(got))):
+            a = want[index] if index < len(want) else _MISSING
+            b = got[index] if index < len(got) else _MISSING
+            result.append(
+                (
+                    f"{path}[{index}] expected={display_value(a, '')} "
+                    f"actual={display_value(b, '')}",
+                    False,
+                )
+            )
+        return result
+    field = path.rsplit(".", 1)[-1]
+    numeric_scores = (
+        candidate_scores
+        and re.fullmatch(
+            r"ranking\.(response|retrieval_probe)\."
+            r"((hits|inputs\.(lexical|semantic))\[\d+\]\.score|reranked\[\d+\]\.(retrieval_score|score))",
+            path,
+        )
+        is not None
+        and type(want) in {int, float}
+        and type(got) in {int, float}
+    )
+    if numeric_scores:
+        if math.isfinite(want) and math.isfinite(got) and want == got:
+            return []
+        allowed = (
+            math.isclose(want, got, rel_tol=SCORE_REL_TOL, abs_tol=SCORE_ABS_TOL)
+            and math.isfinite(want)
+            and math.isfinite(got)
+        )
+        return [(f"{path} expected={want!r} actual={got!r} delta={got - want:+.9g}", allowed)]
+    if type(want) is type(got) and want == got:
+        return []
+    return [
+        (f"{path} expected={display_value(want, field)} actual={display_value(got, field)}", False)
+    ]
+
+
+def replay_evidence(row: Row) -> tuple[Row, Row]:
+    ranks = {}
+    for key in ("response", "retrieval_probe"):
+        rec = row.get(key)
+        if rec is not None:
+            ret = rec["retrieval"]
+            ranks[key] = {
+                "configuration": ret.get("configuration"),
+                "inputs": ret["inputs"],
+                "hits": ret["hits"],
+                "reranked": rec.get("reranked"),
+            }
+    answer = row.get("response") or {}
+    trace = row.get("failure_trace")
+    outcomes = {
+        "http_status": row["http_status"],
+        "error_code": row["error_code"],
+        "answer_status": answer.get("status"),
+        "claims": answer.get("claims"),
+        "evidence": answer.get("evidence"),
+        "probe_attempted": row.get("probe_wall_ms") is not None,
+        "probe_error_code": row.get("probe_error_code"),
+        "failure_trace": None
+        if trace is None
+        else {k: v for k, v in trace.items() if k != "latency_ms"},
+    }
+    return ranks, outcomes
+
+
+def compare_runs(
+    first: Row, second: Row, *, require_identical: bool = False, require_equivalent: bool = False
+) -> None:
     first_id = first.get("reviewed_run_id") or first["run_id"]
     second_id = second.get("reviewed_run_id") or second["run_id"]
     if first_id == second_id:
@@ -582,50 +781,54 @@ def compare_runs(first: Row, second: Row, *, require_identical: bool = False) ->
         "split",
         "models",
         "publications",
+        "execution",
     ):
         check(f"restored trial.{key}", second[key], first[key])
-
-    def by_method(run: Row) -> dict[tuple[str, str], Row]:
-        return {(r["variant"], r["query_id"]): r for r in run["observations"]}
-
-    a, b = by_method(first), by_method(second)
-    check("restored trial.cells", set(a), set(b))
-
-    def signals(row: Row) -> tuple[object, object]:
-        rec = row["response"] or row.get("retrieval_probe") or {}
-        retrieval = rec.get("retrieval") or {}
-        # Stage rankings and order include immutable source, version and chunk IDs,
-        # scores, and both raw branch ranks. Wall times may drift independently.
-        ranks = (retrieval.get("inputs"), retrieval.get("hits"), rec.get("reranked"))
-        answer = row["response"] or {}
-        generation = (
-            row["http_status"],
-            row["error_code"],
-            row.get("probe_error_code"),
-            answer.get("status"),
-            answer.get("claims"),
-            answer.get("evidence"),
+    expected = [
+        (v, q)
+        for v in first["execution"]["variant_order"]
+        for q in first["execution"]["query_order"]
+    ]
+    if len(set(expected)) != len(expected):
+        raise ValueError("The recorded execution schedule repeats a query or method.")
+    for run in (first, second):
+        check(
+            "executed cell order",
+            [(r["variant"], r["query_id"]) for r in run["observations"]],
+            expected,
         )
-        return ranks, generation
-
-    ranking_changes = []
-    answer_changes = []
-    for cell in sorted(a):
-        left, right = signals(a[cell]), signals(b[cell])
-        if left[0] != right[0]:
-            ranking_changes.append("/".join(cell))
-        if left[1] != right[1]:
-            answer_changes.append("/".join(cell))
-    for label, changes in (
-        ("ordered rankings and scores", ranking_changes),
-        ("status, generated claims and citations", answer_changes),
+    drift_cells = 0
+    non_equivalent = 0
+    same_ranks = 0
+    same_outcomes = 0
+    for (variant, query), left, right in zip(
+        expected, first["observations"], second["observations"], strict=True
     ):
-        print(f"Repeat {label}: {len(a) - len(changes)}/{len(a)} identical.")
-        if changes:
-            print("Differing cells: " + ", ".join(changes))
-    if require_identical and (ranking_changes or answer_changes):
+        lr, lo = replay_evidence(left)
+        rr, ro = replay_evidence(right)
+        deltas = differences("ranking", lr, rr, candidate_scores=True)
+        same_ranks += int(not deltas)
+        outputs = differences("outcome", lo, ro)
+        same_outcomes += int(not outputs)
+        all_deltas = deltas + outputs
+        if all_deltas:
+            drift_cells += 1
+            non_equivalent += int(any(not within for _, within in all_deltas))
+            for message, within in all_deltas:
+                note = " (within score tolerance)" if within else ""
+                print(f"{variant}/{query} {message}{note}")
+    n = len(expected)
+    print(f"Repeat ordered rankings and scores: {same_ranks}/{n} identical.")
+    print(f"Repeat status, generated claims and citations: {same_outcomes}/{n} identical.")
+    print(
+        f"Repeat within score tolerance (rel={SCORE_REL_TOL:g}, abs={SCORE_ABS_TOL:g}) "
+        f"and otherwise identical: {n - non_equivalent}/{n}."
+    )
+    if require_identical and drift_cells:
+        raise ValueError("The repeat differs under exact comparison.")
+    if require_equivalent and non_equivalent:
         raise ValueError(
-            "The published pair differs on retrieved rankings, scores or generated outcomes."
+            "The repeat differs outside the permitted score tolerance or on an exact field."
         )
 
 
@@ -672,6 +875,39 @@ def verify_summary(summary: Row, first: Row, second: Row, files: tuple[Path, Pat
     print("Verified published summary, archive hashes and raw observation digests.")
 
 
+def verify_review_file(review: Row, runs: tuple[Row, Row], paths: tuple[Path, Path]) -> None:
+    check("standalone review schema", review["schema_version"], 1)
+    check("standalone review rubric version", review["rubric_version"], "atlas-support-v1")
+    # Pin the instructions independently of both the installed evaluator and release file.
+    rubric_sha = "f1876c866b4a91a435c82f220d852342178a38b3438a0c34a0ff03b0214f4e28"
+    check("standalone rubric", hashlib.sha256(review["rubric"].encode()).hexdigest(), rubric_sha)
+    origins = review["provenance"]
+    revision = origins["review_code_revision"]
+    if (
+        not isinstance(revision, str)
+        or len(revision) != 40
+        or any(c not in "0123456789abcdef" for c in revision)
+    ):
+        raise ValueError("The standalone review must identify its complete review code revision.")
+    expected = {}
+    for run, path in zip(runs, paths, strict=True):
+        check("standalone review dataset", origins["dataset_digest"], run["dataset_digest"])
+        check(
+            "standalone resolved labels",
+            origins["review_labels_digest"],
+            run["report"]["review_labels_digest"],
+        )
+        for field in ("ballots", "adjudication", "outcome"):
+            check("standalone " + field, review[field], run["review"][field])
+        expected[path.name] = {
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "run_id": run["run_id"],
+            "reviewed_run_id": run["reviewed_run_id"],
+        }
+    check("standalone review archives", origins["archives"], expected)
+    print("Verified standalone rubric, ballots, adjudication and outcome against both archives.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("raw", type=Path, help="Raw run record (.json or .json.gz)")
@@ -684,26 +920,46 @@ if __name__ == "__main__":
         type=Path,
         help="Also audit and compare a second execution on the restored public index",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--require-identical",
         action="store_true",
         help="Require identical rankings, scores, statuses, claims and citations",
+    )
+    mode.add_argument(
+        "--require-equivalent",
+        action="store_true",
+        help="Require identical outcomes and candidates within the documented score tolerances",
     )
     parser.add_argument(
         "--summary",
         type=Path,
         help="Verify the published JSON summary against both reviewed archives",
     )
+    parser.add_argument(
+        "--review-file",
+        type=Path,
+        help="Verify the standalone blind review against both reviewed archives",
+    )
     args = parser.parse_args()
+    if args.review_file and not args.repeat:
+        parser.error("--review-file requires --repeat")
     if args.summary and not args.repeat:
         parser.error("--summary requires --repeat")
-    if args.require_identical and not args.repeat:
-        parser.error("--require-identical requires --repeat")
+    if (args.require_identical or args.require_equivalent) and not args.repeat:
+        parser.error("A required replay comparison needs --repeat")
     record = load(args.raw)
     audit(record, load(args.report) if args.report else record["report"], args.dataset)
     if args.repeat:
         repeat = load(args.repeat)
         audit(repeat, repeat["report"], args.dataset)
-        compare_runs(record, repeat, require_identical=args.require_identical)
+        compare_runs(
+            record,
+            repeat,
+            require_identical=args.require_identical,
+            require_equivalent=args.require_equivalent,
+        )
         if args.summary:
             verify_summary(load(args.summary), record, repeat, (args.raw, args.repeat))
+        if args.review_file:
+            verify_review_file(load(args.review_file), (record, repeat), (args.raw, args.repeat))

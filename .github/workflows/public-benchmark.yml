@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  BENCHMARK_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+
 jobs:
   measure:
     name: Measure frozen public corpus
@@ -15,19 +18,19 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          ref: ${{ env.BENCHMARK_REVISION }}
           persist-credentials: false
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version-file: .python-version
       - run: python -m pip install uv==0.13.9
-      - name: Execute the frozen matrix with pretrained models
+      - name: Build a new public index and execute the frozen matrix
         run: |
           ./scripts/setup-benchmark-models.sh "$RUNNER_TEMP/atlas-models"
           source "$RUNNER_TEMP/atlas-models/models.env"
           trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
-          snapshot=benchmarks/results/field-manual-v1/public-index.dump
-          ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/public-evidence" "$snapshot"
-          cp "$snapshot" "$(dirname "$snapshot")/public-index.sha256" "$RUNNER_TEMP/public-evidence/"
+          ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/public-evidence"
+          (cd "$RUNNER_TEMP/public-evidence" && sha256sum --strict --check public-index.sha256)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: field-manual-primary
@@ -41,6 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          ref: ${{ env.BENCHMARK_REVISION }}
           persist-credentials: false
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
@@ -56,11 +60,50 @@ jobs:
           source "$RUNNER_TEMP/atlas-models/models.env"
           trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
           ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/reproduced-evidence" "$RUNNER_TEMP/original/public-index.dump"
-      - name: Independently verify the measured and repeated evidence
+      - name: Verify cold and restored indexing from the recorded API responses
+        run: |
+          python - "$RUNNER_TEMP/original/evidence.json.gz" "$RUNNER_TEMP/reproduced-evidence/evidence.json.gz" <<'PY'
+          import gzip
+          import json
+          import os
+          import sys
+          from collections import Counter
+          from pathlib import Path
+
+          dataset = Path("benchmarks/field-manual-v1")
+          corpus = json.loads((dataset / "corpus.json").read_bytes())
+          sources = [key for key, doc in corpus.items() if doc["split"] == "held_out"]
+          matrix = json.loads((dataset / "matrix.json").read_bytes())
+          spaces = {(v["chunking"], v["embedding"]) for v in matrix["variants"] if "embedding" in v}
+          expected = Counter(("ingestion", c, k, None) for c in matrix["chunkers"] for k in sources)
+          expected.update(("embedding", c, k, e) for c, e in spaces for k in sources)
+          for mode, filename in zip(("cold", "restored"), sys.argv[1:], strict=True):
+              with gzip.open(filename) as archive:
+                  run = json.load(archive)
+              env = run["environment"]
+              assert env["trial"] == mode and env["code_dirty"] is False, (mode, env["trial"])
+              assert env["code_revision"] == os.environ["BENCHMARK_REVISION"], (mode, env["code_revision"])
+              rows = run["indexing"]
+              actual = Counter((r["stage"], r["chunking"], r["source_key"], r.get("embedding_profile")) for r in rows)
+              assert actual == expected, (mode, "missing or duplicate index actions", actual - expected, expected - actual)
+              reused = mode == "restored"
+              inferred = 0
+              for row in rows:
+                  assert row["http_status"] == 200 and row["error_code"] is None, (mode, row["source_key"])
+                  assert row["reused"] is reused, (mode, row["stage"], row["source_key"])
+                  if row["stage"] == "embedding":
+                      build = row["response"]
+                      assert build["reused"] is reused and build["chunk_count"] > 0, (mode, row["source_key"])
+                      assert build["inferred_chunks"] == (0 if reused else build["chunk_count"]), (mode, row["source_key"])
+                      inferred += build["inferred_chunks"]
+              counts = Counter(r["stage"] for r in rows)
+              print(f"{mode}: {dict(counts)}, {sum(r['reused'] for r in rows)} actions reused, {inferred} chunks inferred")
+          PY
+      - name: Independently verify rankings, answers and citations
         run: |
           python scripts/verify-benchmark.py "$RUNNER_TEMP/original/evidence.json.gz" \
             --dataset benchmarks/field-manual-v1 \
-            --repeat "$RUNNER_TEMP/reproduced-evidence/evidence.json.gz" --require-identical
+            --repeat "$RUNNER_TEMP/reproduced-evidence/evidence.json.gz" --require-equivalent
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: field-manual-repeat

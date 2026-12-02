@@ -8,6 +8,7 @@ import secrets
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -241,6 +242,40 @@ def test_timeout_preserves_independent_rankings_and_redacts_messages(study: Stud
         assert row["response"] is None and row["failure_trace"]["stage"] == "generation"
         assert row["retrieval_probe"]["retrieval"]["hits"] and row["probe_wall_ms"] > 0
         assert bool(row["retrieval_probe"]["reranked"]) == (row["variant"] == "rerank")
+
+
+def test_identical_http_statuses_before_and_after_dispatch_have_different_costs(
+    study: Study, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slots = BoundedSemaphore(1)
+    monkeypatch.setattr("atlas_knowledge.presentation.answers.inference_slots", slots)
+    with slots:
+        rejected = study.run()
+
+    dispatched = []
+
+    def reject_after_dispatch(
+        system: str, user: str, settings: GenerationSettings, *, before_send: Callable[[], None]
+    ) -> GenerationReply:
+        before_send()
+        dispatched.append(True)
+        raise HTTPException(429, "Unobserved generation result")
+
+    monkeypatch.setattr(study.reader, "generate", reject_after_dispatch)
+    ambiguous = study.run()
+    assert len(dispatched) == len(ambiguous["observations"])
+    for run, code, unknown in (
+        (rejected, "answer_capacity_exhausted", 0),
+        (ambiguous, "http_429", 1),
+    ):
+        for row in run["observations"]:
+            assert row["http_status"] == 429
+            assert row["error_code"] == code
+            assert row["failure_trace"] is None
+        for metrics in build_report(run, study.corpus)["variants"].values():
+            query = metrics["execution"]["query"]
+            assert query["generation_cost"]["unknown"] == unknown
+            assert query["tokens"]["output_tokens"]["unknown"] == unknown
 
 
 def test_model_usage_is_attributed_to_each_actual_embedding_request(

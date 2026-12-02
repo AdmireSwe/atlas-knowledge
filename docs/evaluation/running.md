@@ -4,7 +4,7 @@ Run the commands below from the repository root using Bash. The public study use
 
 ## Verify the published results offline
 
-From a checkout containing the published results, run the standard-library verifier with Python 3.12. It audits both archives against the frozen corpus, judgments and matrix, recomputes per-query and aggregate metrics, and compares ordered rankings, answers and citations across the two executions. The required Python CI job verifies the published summary and enforces exact agreement of the trials’ ranking and answer records. [Primary evidence](../../benchmarks/results/field-manual-v1/evidence.json.gz) · [Independent reproduction evidence](../../benchmarks/results/field-manual-v1/reproduction.json.gz)
+Run the standard-library verifier with Python 3.12. It audits both archived trials against the frozen corpus, judgments and matrix, recomputes the metrics, and checks the published summary and standalone review ballots. The original pair matched exactly on ordered rankings, scores, answers and citations. The archived-results check requires that exact agreement. [Primary evidence](../../benchmarks/results/field-manual-v1/evidence.json.gz) · [Independent reproduction evidence](../../benchmarks/results/field-manual-v1/reproduction.json.gz) · [Blind review](../../benchmarks/results/field-manual-v1/blind-review.json)
 
 ```bash
 dataset=benchmarks/field-manual-v1
@@ -12,14 +12,37 @@ release=benchmarks/results/field-manual-v1
 (cd "$release" && sha256sum --strict --check public-index.sha256)
 python scripts/verify-benchmark.py "$release/evidence.json.gz" \
     --dataset "$dataset" --repeat "$release/reproduction.json.gz" \
-    --require-identical --summary "$release/summary.json"
+    --require-identical --summary "$release/summary.json" \
+    --review-file "$release/blind-review.json"
 ```
 
 The released PostgreSQL index snapshot has SHA-256 `c22f86a5de6f5b892486887f758dbf7afd49e0e33e24871922d3957c4fce2e27`. It preserves the public document, version and representation IDs used to resolve score ties. [Index snapshot](../../benchmarks/results/field-manual-v1/public-index.dump) · [Checksum](../../benchmarks/results/field-manual-v1/public-index.sha256)
 
-## Rerun the held-out study with the models
+## Run a fresh held-out pair with the models
 
-Use Linux x86-64 with AVX2, Python 3.12, uv and Docker with the Compose plugin. Provisioning needs network access and disk space for the pinned spaCy, MiniLM, TinyBERT and Qwen models. The published trials ran on separate Ubuntu runners at revision `9d9f35b`. The two reviewed records retain the original observations and attach the independent assessments computed at `c57ab16`. The workflow exposes the original measurements as `field-manual-primary` and `field-manual-repeat`. [Published held-out trials](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46876245128) · [Subsequent metered trials](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46877357760) · [Workflow history](https://github.com/AdmireSwe/atlas-knowledge/actions/workflows/public-benchmark.yml) · [Workflow definition](../../.github/workflows/public-benchmark.yml)
+Use a clean checkout, Linux x86-64 with AVX2, Python 3.12, uv and Docker with the Compose plugin. Provisioning needs network access and disk space for the pinned spaCy, MiniLM, TinyBERT and Qwen models. On a pull request, the first job starts with an empty database, ingests all source texts, computes all three embedding indexes and uploads its new snapshot as part of `field-manual-primary`. A second Ubuntu runner downloads that artifact, verifies its checksum and restores it into a fresh volume, preserving the IDs that break score ties. Both jobs submit all 72 query/variant requests to the production API. `field-manual-repeat` contains the second trial’s evidence. [Workflow definition](../../.github/workflows/public-benchmark.yml)
+
+```bash
+study_dir=$(mktemp -d)
+./scripts/setup-benchmark-models.sh "$study_dir/models"
+source "$study_dir/models/models.env"
+trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
+./scripts/run-public-benchmark.sh "$study_dir/cold"
+./scripts/run-public-benchmark.sh "$study_dir/restored" "$study_dir/cold/public-index.dump"
+python scripts/verify-benchmark.py "$study_dir/cold/evidence.json.gz" \
+    --dataset benchmarks/field-manual-v1 --repeat "$study_dir/restored/evidence.json.gz" \
+    --require-equivalent
+```
+
+The workflow checks each archived index operation against the held-out source list and matrix. It expects 48 new publications and 72 embedding builds in the cold trial, with every chunk sent to its embedding provider. The restored trial must reuse all 120 operations and infer zero document vectors. Both trials must record the tested commit and their respective index conditions. Each trial also saves a blinded support-review packet for its generated claims.
+
+For live comparisons, `--require-equivalent` checks candidate ordering, identities, ranks, status, generated claims and citations exactly. It allows numeric differences only in candidate scores and reranker retrieval scores using Python’s `math.isclose` with relative tolerance `1e-6` and absolute tolerance `1e-7`. The verifier reports cells with score drift. Indexing and latency measurements are reported for each execution. A fresh cold publication assigns new IDs and can change the order of tied candidates. Compare that trial with the restored copy from the same pair.
+
+## Replay the original publication identities
+
+The published cold and restored trials ran on separate Ubuntu runners at revision `9d9f35b`. The reviewed archives retain those observations and add independent assessments computed at `c57ab16`. Two later workflow runs qualified metering and replay against the released index. Both jobs in each of those two runs restored the existing snapshot, so their indexing timings measure reuse. [Original cold and restored trials](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46876245128) · [First restored-only qualification](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46877357760) · [Second restored-only qualification](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46879450032)
+
+To reproduce the published measurement, run the original revision against its released index. Run this example in a fresh shell with the model-server port available.
 
 ```bash
 release=$(realpath benchmarks/results/field-manual-v1)
@@ -28,13 +51,11 @@ git worktree add --detach "$study_dir/measured" 9d9f35b35b3f9a64037002a2302f6938
 "$study_dir/measured/scripts/setup-benchmark-models.sh" "$study_dir/models"
 source "$study_dir/models/models.env"
 trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
-
-"$study_dir/measured/scripts/run-public-benchmark.sh" "$study_dir/repeat" "$release/public-index.dump"
+"$study_dir/measured/scripts/run-public-benchmark.sh" "$study_dir/restored" "$release/public-index.dump"
 python scripts/verify-benchmark.py "$release/evidence.json.gz" \
-    --dataset benchmarks/field-manual-v1 --repeat "$study_dir/repeat/evidence.json.gz"
+    --dataset benchmarks/field-manual-v1 --repeat "$study_dir/restored/evidence.json.gz" \
+    --require-equivalent
 ```
-
-Each execution provisions a fresh PostgreSQL volume and source-scoped credential, runs the production answers endpoint for every query and variant, and saves raw evidence, the report and a blinded support-review packet. Restoring the snapshot allows existing indexes to be reused. To measure cold indexing on a new publication set, run `"$study_dir/measured/scripts/run-public-benchmark.sh" "$study_dir/cold"`. That run writes its own snapshot and checksum alongside its evidence.
 
 The frozen dataset digest is `b3f309c09efc2ce6f301af3a67c026a9078422c489c1b728d997134b15ad6a85`. The held-out split has 24 documents and 12 queries. Six variants yield 72 scheduled query observations per trial. Each trial runs at concurrency one with zero warm-up queries. The matrix fixes K at 3 and specifies the two embedding profiles, chunkers and candidate limits. [Dataset provenance and review](../../benchmarks/field-manual-v1/README.md) · [Frozen matrix](../../benchmarks/field-manual-v1/matrix.json) · [Study protocol](../../benchmarks/field-manual-v1/protocol.json)
 

@@ -32,7 +32,11 @@ from atlas_knowledge.infrastructure.generation import get_generator
 from atlas_knowledge.infrastructure.reranking import get_reranker
 from atlas_knowledge.presentation.access import ID_PATTERN, authorize_collections
 from atlas_knowledge.presentation.responses import DocumentResponse
-from atlas_knowledge.presentation.search import BuildResponse, SpaceResponse
+from atlas_knowledge.presentation.search import (
+    PRE_INFERENCE_REJECTION_HEADER,
+    BuildResponse,
+    SpaceResponse,
+)
 
 
 class ApiResponse(Protocol):
@@ -159,6 +163,17 @@ class _Session:
         code = (
             code if isinstance(code, str) and code in safe_codes else f"http_{result.status_code}"
         )
+        # A gateway or middleware can return the same status after the provider has run.
+        # Only the API's own pre-inference rejection identifies a definitely skipped call.
+        if (
+            path.endswith("/answers")
+            and getattr(result, "headers", {}).get(PRE_INFERENCE_REJECTION_HEADER) == "1"
+        ):
+            code = {
+                413: "answer_request_too_large",
+                422: "answer_request_invalid",
+                429: "answer_capacity_exhausted",
+            }.get(result.status_code, code)
         return _Response(result.status_code, body if isinstance(body, dict) else {}, elapsed, code)
 
 

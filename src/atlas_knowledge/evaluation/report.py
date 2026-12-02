@@ -11,6 +11,12 @@ from .support import answer_metrics, blind_tasks, tasks_for_answer
 
 type Object = dict[str, Any]
 
+_INGRESS_REJECTIONS = {
+    (413, "answer_request_too_large"),
+    (422, "answer_request_invalid"),
+    (429, "answer_capacity_exhausted"),
+}
+
 
 def _observations(raw: Object, corpus: Corpus, matrix: Matrix) -> dict[tuple[str, str], Object]:
     if raw["dataset_digest"] != corpus.digest or matrix.dataset_digest != corpus.digest:
@@ -53,6 +59,32 @@ def _model_identity(space: Object | None) -> Object | None:
     if space is None:
         return None
     return {key: space[key] for key in ("provider", "model", "revision")}
+
+
+def _generation_applicable(row: Object, trace: Object, rejected_before_retrieval: bool) -> bool:
+    """Include the original answer attempt whenever generator work could have been billed."""
+    usage = trace.get("usage") or {}
+    if (
+        trace.get("stage") == "generation"
+        or "generation" in trace.get("latency_ms", {})
+        or any(
+            usage.get(key) is not None
+            for key in ("input_tokens", "cached_input_tokens", "output_tokens")
+        )
+    ):
+        return True
+    if row["http_status"] == 200:
+        # M3 short-circuits only when it has no evidence. A model can also return an abstention.
+        return not (trace.get("status") == "insufficient_evidence" and trace.get("evidence") == [])
+    if rejected_before_retrieval or trace.get("stage") == "reranking":
+        return False
+    # These ATLAS errors identify a request rejection or a failure before generation.
+    # A generic HTTP or transport error can also occur after the generator accepted work.
+    return (row["http_status"], row.get("error_code")) not in {
+        (409, "incomplete_index"),
+        (503, "embedding_unavailable"),
+        (503, "storage_unavailable"),
+    }
 
 
 def _index_costs(raw: Object, card: Object | None) -> Object:
@@ -122,6 +154,10 @@ def build_report(
             }
             answers.append(assessment)
             trace = answer if success else (row.get("failure_trace") or {})
+            rejected_before_retrieval = (
+                row["http_status"],
+                row.get("error_code"),
+            ) in _INGRESS_REJECTIONS
             attempts.append(
                 {
                     "phase": "query",
@@ -139,12 +175,11 @@ def build_report(
                     "embedding_model": _model_identity(
                         raw.get("models", {}).get("embeddings", {}).get(variant.embedding)
                     ),
-                    "generation_applicable": "generation" in trace.get("latency_ms", {})
-                    or (
-                        not success
-                        and (trace.get("stage") == "generation" or row["http_status"] is None)
+                    "generation_applicable": _generation_applicable(
+                        row, trace, rejected_before_retrieval
                     ),
-                    "embedding_applicable": variant.embedding is not None,
+                    "embedding_applicable": variant.embedding is not None
+                    and not rejected_before_retrieval,
                 }
             )
             probe_accounting = None
@@ -157,7 +192,8 @@ def build_report(
                     if not probe_error
                     else (
                         "timeout"
-                        if probe_error in ("client_timeout", "inference_timeout")
+                        if probe_error
+                        in ("client_timeout", "inference_timeout", "http_408", "http_504")
                         else "error"
                     ),
                     "wall_ms": row["probe_wall_ms"],

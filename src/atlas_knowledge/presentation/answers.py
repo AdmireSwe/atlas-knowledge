@@ -22,6 +22,7 @@ from atlas_knowledge.presentation.access import (
     authorize_collections,
 )
 from atlas_knowledge.presentation.search import (
+    PRE_INFERENCE_REJECTION_HEADER,
     ChunkLocator,
     ProviderResolver,
     RetrievalRoute,
@@ -162,7 +163,11 @@ def inference_context(
     refresh = partial(authorize_collections, workspace_id, request.collections, authorization)
     scope = refresh()
     if not inference_slots.acquire(blocking=False):
-        raise HTTPException(429, "Inference capacity is in use.", headers={"Retry-After": "1"})
+        raise HTTPException(
+            429,
+            "Inference capacity is in use.",
+            headers={"Retry-After": "1", PRE_INFERENCE_REJECTION_HEADER: "1"},
+        )
     try:
         yield partial(retrieve, request, scope, refresh, provider_for), refresh
     finally:

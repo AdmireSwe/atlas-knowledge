@@ -6,7 +6,18 @@ ATLAS Knowledge is an open-source retrieval-augmented generation (RAG) platform 
 
 ## Measured retrieval and answer quality
 
-On Field Manual’s 24 held-out documents and 11 answerable questions, MiniLM retrieved every directly relevant document in its top three and scored **0.978 nDCG@3**. Static vectors and their hybrid both scored **0.675**. Full-question keyword search returned no matches, and TinyBERT reranking raised the static hybrid to **0.794**. Only 6 of MiniLM’s 12 generated answers had a citation that supported its claim. A fresh runner reproduced the rankings and answer outcomes for all 72 attempts, including five invalid model outputs. [Benchmark report](benchmarks/results/field-manual-v1/report.md) · [Machine-readable results](benchmarks/results/field-manual-v1/summary.json) · [Reproduction instructions](docs/evaluation/running.md)
+Field Manual has 36 synthetic documents and 18 questions. All six methods ran on the same 24 held-out documents and 12 questions. The retrieval metrics below average the 11 answerable questions. MiniLM found every directly relevant document in its top three. The keyword search returned no matches for the full questions, so fusion preserved the static-vector ordering.
+
+| Retrieval and chunking | Recall@3 | Precision@3 | MRR@3 | nDCG@3 |
+| --- | ---: | ---: | ---: | ---: |
+| Keyword, fixed 400 | 0.000 | 0.000 | 0.000 | 0.000 |
+| Static vectors, fixed 400 | 0.727 | 0.333 | 0.636 | 0.675 |
+| Hybrid with static vectors, fixed 400 | 0.727 | 0.333 | 0.636 | 0.675 |
+| Hybrid with static vectors and TinyBERT, fixed 400 | 0.818 | 0.364 | 0.773 | 0.794 |
+| MiniLM, fixed 400 | 1.000 | 0.455 | 0.955 | 0.978 |
+| Hybrid with static vectors, word-aware 180 | 0.727 | 0.333 | 0.561 | 0.620 |
+
+The CPU-served Qwen2.5 0.5B generator produced 55 claim-and-citation occurrences across 72 attempts. Two independent AI reviewers from the same model family graded 42 distinct blinded cases. No human verified these judgments. Of MiniLM’s 12 answers, 6 had a supporting citation. The fresh runner reproduced all rankings and answer outcomes, including five invalid model outputs. The report identifies the failed queries and shows where retrieval and generation diverged. [Benchmark report](benchmarks/results/field-manual-v1/report.md) · [Machine-readable results](benchmarks/results/field-manual-v1/summary.json) · [Cold-trial evidence](benchmarks/results/field-manual-v1/evidence.json.gz) · [Restored-trial evidence](benchmarks/results/field-manual-v1/reproduction.json.gz) · [Blind ballots and adjudication](benchmarks/results/field-manual-v1/blind-review.json) · [Reproduction instructions](docs/evaluation/running.md)
 
 ## Run the API and web client
 

@@ -6,7 +6,7 @@ import os
 import platform
 import subprocess
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from importlib.metadata import distributions
 from pathlib import Path
@@ -14,6 +14,8 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+from atlas_knowledge.presentation.search import PRE_INFERENCE_REJECTION_HEADER
 
 
 def environment(repo: Path) -> dict[str, object]:
@@ -74,6 +76,7 @@ def environment(repo: Path) -> dict[str, object]:
 class Reply:
     status_code: int
     payload: bytes
+    headers: dict[str, str] = field(default_factory=dict)
 
     def json(self) -> Any:
         return json_module.loads(self.payload)
@@ -134,4 +137,6 @@ class LocalAPI:
             payload = response.read(32 * 1024 * 1024 + 1)
             if len(payload) > 32 * 1024 * 1024:
                 raise ValueError("The evaluation API response exceeds the byte limit.")
-            return Reply(response.status, payload)
+            rejection = response.headers.get(PRE_INFERENCE_REJECTION_HEADER)
+            admission = {PRE_INFERENCE_REJECTION_HEADER: rejection} if rejection else {}
+            return Reply(response.status, payload, admission)
