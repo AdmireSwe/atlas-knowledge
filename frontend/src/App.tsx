@@ -59,11 +59,14 @@ function Health() {
     [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const c = new AbortController();
-    checkApiHealth(AbortSignal.any([c.signal, AbortSignal.timeout(5000)])).then(
-      (ok) => {
-        if (!c.signal.aborted) setStatus(ok ? "Connected" : "Unavailable");
-      },
-    );
+    // React may dispose and restart the effect synchronously in development.
+    queueMicrotask(async () => {
+      if (c.signal.aborted) return;
+      const ok = await checkApiHealth(
+        AbortSignal.any([c.signal, AbortSignal.timeout(5000)]),
+      );
+      if (!c.signal.aborted) setStatus(ok ? "Connected" : "Unavailable");
+    });
     return () => c.abort();
   }, [attempt]);
   return (
