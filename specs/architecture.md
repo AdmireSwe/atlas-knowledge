@@ -78,3 +78,9 @@ The operator CLI creates an immutable PostgreSQL run. A subsequent review create
 - [Retrieval indexes and model identity](../docs/adr/0005-retrieval-indexes.md)
 - [Bounded inference and citation resolution](../docs/adr/0006-grounded-inference.md)
 - [Frozen evaluations and access to run evidence](../docs/adr/0007-evaluation.md)
+
+## M6 operational API and M5 client contract
+
+Use the existing bearer authorization header on all workspace operations. The server resolves the principal, workspace grants, source grants and allowed model profiles. Clients may select permitted aliases. A reader can inspect and query its granted sources, a writer can also ingest and index them, and access to operational metrics requires an administrator. Changes to the policy apply to subsequent authorization checks. Handle 401 (credential required, expired or revoked), 403 (scope, role or provider denied), 404 (unavailable or concealed record) and 429 (honor Retry-After). A persisted evaluation is visible only to a caller still authorized for every evaluated source. Treat a historical citation or URL as a locator requiring fresh authorization on use.
+
+The liveness endpoint remains `GET /api/v1/health`. `GET /api/v1/ready` returns 200 when configured policy and storage are usable and 503 when unavailable. Providers are optional and readiness makes no inference requests. `GET /api/v1/admin/metrics` exposes aggregate operational measurements. The API issues `X-Correlation-ID` and `X-Execution-ID` for diagnostics, including failed requests. Keep bearer credentials outside URLs and caches. The M5 client must discard displayed or cached workspace data on principal or workspace changes and exercise these contracts against the integrated API before M7. [Operational decision](../docs/adr/0008-self-hosted-operations.md)

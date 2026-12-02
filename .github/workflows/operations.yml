@@ -1,0 +1,35 @@
+name: Self-hosted operations
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    name: Clean deployment and independent restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: ./scripts/check-deployment.sh
+
+  audit:
+    name: Dependency and production image advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build deployment images and scan their installed packages
+        run: |
+          docker build -f deployment/api.Dockerfile -t atlas-knowledge-api:m6 .
+          docker build -f deployment/web.Dockerfile -t atlas-knowledge-web:m6 .
+          db=$(sed -n 's/^ *image: \(pgvector\/pgvector:[^ ]*\)$/\1/p' deployment/production.yaml)
+          docker pull "$db"
+          ./scripts/check-security.sh atlas-knowledge-api:m6 atlas-knowledge-web:m6 "$db"
