@@ -52,6 +52,15 @@ if deployment/restore.sh "$scratch/backup.dump"; then
     echo "Restore unexpectedly accepted a populated destination." >&2; exit 1
 fi
 export COMPOSE_PROJECT_NAME="$restore_project" ATLAS_STATE_DIR="$scratch/target"
+# Keep the custom-format TOC but remove data at the end of the stream. Any partial
+# schema or rows would prevent the subsequent restore into this same destination.
+python3 -c 'from pathlib import Path
+import sys
+archive = Path(sys.argv[1]).read_bytes()
+Path(sys.argv[2]).write_bytes(archive[:-128])' "$scratch/backup.dump" "$scratch/damaged.dump"
+if deployment/restore.sh "$scratch/damaged.dump"; then
+    echo "Restore unexpectedly accepted a damaged archive." >&2; exit 1
+fi
 deployment/restore.sh "$scratch/backup.dump"
 start
 probe restored

@@ -103,7 +103,7 @@ The backup script takes a consistent PostgreSQL snapshot and publishes it withou
 
 For service restarts, `"${dc[@]}" down` followed by `"${dc[@]}" up -d --wait` reuses the named volume and runs the migration job. Adding `--volumes` removes data and is reserved for disposable projects. For upgrades, take a backup, test the target checkout on a restored copy and rebuild before bringing up the new stack. Keep the prior checkout and snapshot for rollback.
 
-Rehearse the full procedure using `./scripts/check-deployment.sh`. It builds the production images, starts from two new volumes, records two revisions, verifies exact IDs, content digests and a lexical hit after restart, takes a dump, writes a later document, rejects an in-place restore, restores under different database passwords, and verifies that the later document is absent while the original authorized evidence is retrievable. The script removes only its unique disposable projects and volumes.
+Rehearse the full procedure using `./scripts/check-deployment.sh`. It builds the production images, starts from two new volumes, records two revisions, verifies exact IDs, content digests and a lexical hit after restart, takes a dump, writes a later document, rejects an in-place restore, rolls back a damaged dump, restores under different database passwords, and verifies that the later document is absent while the original authorized evidence is retrievable. The script removes only its unique disposable projects and volumes.
 
 ## Private M4 evaluation runner
 
