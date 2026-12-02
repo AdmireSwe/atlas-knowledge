@@ -1,0 +1,57 @@
+"""Resolve operator-managed aliases for native structured generation endpoints."""
+
+import hashlib
+import os
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from atlas_knowledge.application.answering import Generator, ModelIdentity, ProviderUnavailable
+from atlas_knowledge.infrastructure.configuration import read_configuration
+from atlas_knowledge.infrastructure.provider_http import endpoint, ollama_revision
+
+from .remote import RemoteGenerator
+
+
+class _Profile(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    kind: Literal["openai-compatible", "ollama"]
+    model: str = Field(min_length=1, max_length=256)
+    revision: str = Field(min_length=1, max_length=256)
+    base_url: str = Field(min_length=1, max_length=2048)
+    api_key_env: str | None = Field(default=None, pattern=r"^[a-zA-Z_][a-zA-Z_0-9]*$")
+    timeout_seconds: float = Field(default=60.0, ge=1.0, le=120.0)
+
+
+class _Configuration(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    profiles: dict[str, _Profile]
+
+
+def get_generator(alias: str) -> Generator:
+    path = os.environ.get("ATLAS_GENERATION_PROFILES_FILE")
+    if not path:
+        raise ProviderUnavailable("Generation profiles are not configured.")
+    try:
+        config = _Configuration.model_validate_json(read_configuration(path))
+        profile = config.profiles.get(alias)
+        if profile is None:
+            raise ProviderUnavailable("The requested generation profile is unavailable.")
+        base_url = endpoint(profile.base_url)
+        if any(
+            not value.strip() or any(ord(char) < 32 for char in value)
+            for value in (profile.model, profile.revision)
+        ):
+            raise ValueError("Invalid model identity.")
+        revision = (
+            ollama_revision(profile.revision) if profile.kind == "ollama" else profile.revision
+        )
+        provider = profile.kind + "@" + hashlib.sha256(base_url.encode()).hexdigest()
+        identity = ModelIdentity(provider, profile.model, revision)
+        return RemoteGenerator(
+            identity, profile.kind, base_url, profile.api_key_env, profile.timeout_seconds
+        )
+    except (OSError, ValueError) as error:
+        raise ProviderUnavailable(
+            "Generation profile configuration is invalid or unreadable."
+        ) from error

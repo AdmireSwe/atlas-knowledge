@@ -2,7 +2,6 @@
 
 import hashlib
 import os
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, HTTPException
@@ -11,6 +10,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from atlas_knowledge.domain.retrieval import AuthorizedScope, CollectionGrant
+from atlas_knowledge.infrastructure.configuration import read_configuration
+
+MAX_ACCESS_FILE_BYTES = 4 * 1024 * 1024
 
 ID_PATTERN = r"^[a-zA-Z0-9_~-][a-zA-Z0-9._~-]{0,199}$"
 Identifier = Annotated[str, Field(pattern=ID_PATTERN)]
@@ -53,7 +55,7 @@ def resolve_credential(authorization: HTTPAuthorizationCredentials | None) -> Cr
     if not filename:
         raise HTTPException(503, "Document access is not configured.")
     try:
-        access = AccessFile.model_validate_json(Path(filename).read_bytes())
+        access = AccessFile.model_validate_json(read_configuration(filename, MAX_ACCESS_FILE_BYTES))
         credentials = {item.sha256: item for item in access.credentials}
         if len(credentials) != len(access.credentials):
             raise ValueError("Duplicate credential digest")
@@ -98,6 +100,6 @@ def authorize_document(
 ) -> str:
     credential = resolve_credential(authorization)
     grant = collection_grant(credential, workspace_id, collection_id)
-    if grant is None or (grant.sources is not None and source_key not in grant.sources):
+    if grant is None or not grant.permits(source_key):
         raise HTTPException(403, "The credential does not grant access to this document.")
     return credential.principal

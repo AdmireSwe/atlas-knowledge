@@ -22,6 +22,13 @@ jobs:
           python-version-file: .python-version
       - run: python -m pip install uv==0.13.9
       - run: ./scripts/check-python.sh
+      - name: Verify ranking with the pinned pretrained cross-encoder
+        env:
+          RERANKER_RELEASE: https://huggingface.co/prithivida/flashrank/resolve/4ff30d6163a07ff49500df0cb461bcace1394493/ms-marco-TinyBERT-L-2-v2.zip
+        run: |
+          archive="$RUNNER_TEMP/ms-marco-TinyBERT-L-2-v2.zip"
+          curl --fail --silent --show-error --location --retry 2 --max-time 100 "$RERANKER_RELEASE" --output "$archive"
+          uv run --locked --extra reranking python examples/local_reranking.py --model-archive "$archive"
 
   frontend:
     name: Web build and browser integration

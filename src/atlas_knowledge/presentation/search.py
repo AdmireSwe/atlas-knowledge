@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from collections.abc import Callable, Coroutine
+from functools import partial
 from threading import BoundedSemaphore
 from typing import Annotated, Any, Self
 from uuid import UUID
@@ -101,7 +102,7 @@ class BuildResponse(BaseModel):
     reused: bool
 
 
-class RankedSource(BaseModel):
+class ChunkLocator(BaseModel):
     workspace_id: str
     collection_id: str
     source_key: str
@@ -112,25 +113,30 @@ class RankedSource(BaseModel):
     chunk_ordinal: int
     digest: str
     profile_fingerprint: str
+
+
+def chunk_locator(candidate: Candidate) -> ChunkLocator:
+    return ChunkLocator(
+        workspace_id=candidate.workspace_id,
+        collection_id=candidate.collection_id,
+        source_key=candidate.source_key,
+        document_id=candidate.document_id,
+        version_id=candidate.content_version_id,
+        revision=candidate.revision,
+        representation_id=candidate.representation_id,
+        chunk_ordinal=candidate.chunk_ordinal,
+        digest=candidate.digest,
+        profile_fingerprint=candidate.profile_fingerprint,
+    )
+
+
+class RankedSource(ChunkLocator):
     rank: int
     score: float
 
     @classmethod
     def from_candidate(cls, candidate: Candidate, rank: int, score: float) -> Self:
-        return cls(
-            workspace_id=candidate.workspace_id,
-            collection_id=candidate.collection_id,
-            source_key=candidate.source_key,
-            document_id=candidate.document_id,
-            version_id=candidate.content_version_id,
-            revision=candidate.revision,
-            representation_id=candidate.representation_id,
-            chunk_ordinal=candidate.chunk_ordinal,
-            digest=candidate.digest,
-            profile_fingerprint=candidate.profile_fingerprint,
-            rank=rank,
-            score=score,
-        )
+        return cls(**chunk_locator(candidate).model_dump(), rank=rank, score=score)
 
 
 class SearchHit(RankedSource):
@@ -316,20 +322,13 @@ router = APIRouter(
 )
 
 
-@router.post("/search", responses={409: {"description": "Selected embedding index is incomplete"}})
-def run_search(
-    workspace_id: PathId,
+def retrieve(
     request: SearchRequest,
-    authorization: Authorization,
-    provider_for: Annotated[ProviderResolver, Depends(get_provider)],
-    response: Response,
-) -> SearchResponse:
-    """Rank eligible active chunks and return the evidence used by each selected stage."""
-
-    def refresh_scope() -> AuthorizedScope:
-        return authorize_collections(workspace_id, request.collections, authorization)
-
-    scope = refresh_scope()
+    scope: AuthorizedScope,
+    refresh_scope: Callable[[], AuthorizedScope],
+    provider_for: ProviderResolver,
+) -> SearchResult:
+    """Use the same effective search configuration for retrieval, reranking and answers."""
     settings = SearchSettings(
         request.strategy,
         request.limit,
@@ -341,7 +340,21 @@ def run_search(
     provider = None
     if settings.strategy != "lexical" and request.embedding_profile is not None:
         provider = provider_for(request.embedding_profile)
-    result = search(dsn, scope, request.metadata, request.query, settings, provider, refresh_scope)
+    return search(dsn, scope, request.metadata, request.query, settings, provider, refresh_scope)
+
+
+@router.post("/search", responses={409: {"description": "Selected embedding index is incomplete"}})
+def run_search(
+    workspace_id: PathId,
+    request: SearchRequest,
+    authorization: Authorization,
+    provider_for: Annotated[ProviderResolver, Depends(get_provider)],
+    response: Response,
+) -> SearchResponse:
+    """Rank eligible active chunks and return the evidence used by each selected stage."""
+
+    refresh_scope = partial(authorize_collections, workspace_id, request.collections, authorization)
+    result = retrieve(request, refresh_scope(), refresh_scope, provider_for)
     response.headers["Cache-Control"] = "no-store"
     return encode_search(result, request.query, request.embedding_profile)
 

@@ -17,6 +17,9 @@ class CollectionGrant:
     collection_id: str
     sources: tuple[str, ...] | None  # None grants all sources in this collection.
 
+    def permits(self, source: str) -> bool:
+        return self.sources is None or source in self.sources
+
 
 @dataclass(frozen=True, slots=True)
 class AuthorizedScope:
