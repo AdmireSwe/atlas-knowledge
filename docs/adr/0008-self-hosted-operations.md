@@ -1,0 +1,11 @@
+# ADR 0008 · Self-hosted access policy, telemetry and recovery
+
+**Status** Proposed for M6 (SEC-01, OPS-01).
+
+File-backed bearer digests remain the source of principal identity. An operator can atomically replace the policy without restarting the server. In production each credential has an explicit reader, writer or administrator role. Readers query granted data. Writers may also publish documents and derived indexes. Administrators may inspect service metrics and still need data grants for every document they access. Scope includes workspace, collection and source. Model use additionally requires a grant for its purpose and profile. Scope must cover the evidence disclosed at each model boundary and on return. Access to an evaluation requires current visibility of the entire judged source pool.
+
+Allowlisted event fields, server-issued correlation and execution IDs and monotonic stage timings give operators a way to diagnose requests without retaining the query, URL, evidence, credentials or provider error body. The process-level metrics endpoint requires an administrator. Detailed ranking inputs and citations continue to travel in the scoped v1 responses. Unknown usage or prices produce nulls. Operators select the model identity and dated prices used for estimates.
+
+Compose runs the API, static web client and PostgreSQL on separate service identities. A one-shot migration has elevated database privileges. The API checks the installed migration fingerprints on readiness. A read-only deployment policy specifies where independent model adapters may send data. The supported edge binds to loopback for a TLS terminator. Files containing grants, provider settings, passwords and any model weights have a separate recovery lifecycle from the PostgreSQL dump. The recovery gate restores a separate instance and retrieves a known publication through the API.
+
+This keeps provisioning available offline and makes revocation effective at subsequent checks without an identity service. Revocation cannot recall provider input already sent. Per-process request budgets assume a single API worker in the supplied deployment. Multiple replicas require an ingress-wide limit. Host operators, database administrators and the system handling backups are trusted with the data they can read.

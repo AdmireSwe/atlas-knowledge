@@ -52,6 +52,7 @@ class RemoteGenerator:
     base_url: str
     api_key_env: str | None
     timeout_seconds: float
+    check_profile: Callable[[], None] | None = None
 
     def _request(
         self,
@@ -70,6 +71,7 @@ class RemoteGenerator:
             max_request=MAX_REQUEST_BYTES,
             max_response=MAX_RESPONSE_BYTES,
             before_send=before_send,
+            check_profile=self.check_profile,
         )
 
     def generate(
@@ -163,7 +165,9 @@ class RemoteGenerator:
         before_send: Callable[[], None],
     ) -> GenerationReply:
         check_ollama_digest(
-            self._request("/api/tags", None, deadline), self.identity.model, self.identity.revision
+            self._request("/api/tags", None, deadline, before_send=before_send),
+            self.identity.model,
+            self.identity.revision,
         )
         data = self._request(
             "/api/chat",
@@ -181,7 +185,9 @@ class RemoteGenerator:
             before_send=before_send,
         )
         check_ollama_digest(
-            self._request("/api/tags", None, deadline), self.identity.model, self.identity.revision
+            self._request("/api/tags", None, deadline, before_send=before_send),
+            self.identity.model,
+            self.identity.revision,
         )
         if data.get("model") != self.identity.model:
             raise InvalidModelOutput("Ollama returned a different generation model.")

@@ -12,6 +12,9 @@ if [[ -n $(ls -A "$output") ]]; then
 fi
 project="atlas-benchmark-$(python -c 'from uuid import uuid4; print(uuid4().hex)')"
 scratch_dir=$(mktemp -d)
+# Use the same ONNX quantization precision policy on both independent x64 runners.
+: "${ATLAS_BENCHMARK_TINYBERT_QEMU:?Source the benchmark models.env with its pinned emulator}"
+export ATLAS_RERANKER_X64_QUANT_PRECISION=1
 export ATLAS_DB_PORT=0
 ATLAS_DB_PASSWORD=$(python -c 'import secrets; print(secrets.token_hex(32))')
 export ATLAS_DB_PASSWORD

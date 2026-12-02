@@ -16,7 +16,9 @@ from atlas_knowledge.application.reranking import MAX_PAIRS, MAX_PASSAGE_CHARS, 
 from . import ARCHIVE_SHA256, MAX_ARCHIVE_BYTES, MAX_REPLY_BYTES, MODEL, PAIR_TOKENS
 
 
-def _scores(path: Path, query: str, passages: list[str]) -> list[float]:
+def _scores(
+    path: Path, query: str, passages: list[str], *, x64_quant_precision: bool
+) -> list[float]:
     with path.open("rb") as stream:
         raw = stream.read(MAX_ARCHIVE_BYTES + 1)
     if len(raw) > MAX_ARCHIVE_BYTES or hashlib.sha256(raw).hexdigest() != ARCHIVE_SHA256:
@@ -35,6 +37,9 @@ def _scores(path: Path, query: str, passages: list[str]) -> list[float]:
     options.intra_op_num_threads = 1
     options.inter_op_num_threads = 1
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    if x64_quant_precision:
+        # ORT's unsigned path avoids saturating U8S8 intermediates on x64 without VNNI.
+        options.add_session_config_entry("session.x64quantprecision", "1")
     session = ort.InferenceSession(graph, sess_options=options, providers=["CPUExecutionProvider"])
     input_names = {item.name for item in session.get_inputs()}
     if (
@@ -83,7 +88,7 @@ def main() -> int:
             )
         ):
             raise ValueError("Invalid cross-encoder inputs.")
-        scores = _scores(Path(sys.argv[1]), query, passages)
+        scores = _scores(Path(sys.argv[1]), query, passages, x64_quant_precision=sys.argv[2] == "1")
         sys.stdout.write(json.dumps(scores, allow_nan=False))
         return 0
     except InvalidModelOutput:

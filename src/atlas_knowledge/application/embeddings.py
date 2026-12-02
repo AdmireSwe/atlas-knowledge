@@ -5,6 +5,7 @@ import struct
 from collections.abc import Sequence
 from typing import Literal
 
+from atlas_knowledge.application.observation import StageName, measured
 from atlas_knowledge.application.retrieval import EmbeddingProvider, EmbeddingUnavailable
 from atlas_knowledge.domain.retrieval import EmbeddingBatch, Vector
 
@@ -59,16 +60,20 @@ def validated_embedding_batch(
     except UnicodeEncodeError as error:
         raise EmbeddingUnavailable("Embedding inputs require UTF-8 text.") from error
     space = provider.space
-    batch = provider.embed(inputs, purpose=purpose)
-    if not isinstance(batch, EmbeddingBatch) or batch.space != space or provider.space != space:
-        raise EmbeddingUnavailable("Provider returned a different embedding space.")
-    if not isinstance(batch.vectors, tuple) or len(batch.vectors) != len(inputs):
-        raise EmbeddingUnavailable("Provider returned an unexpected number of embeddings.")
-    return EmbeddingBatch(
-        space,
-        tuple(normalized_vector(vector, space.dimensions) for vector in batch.vectors),
-        input_token_count(batch.input_tokens),
-    )
+    stage: StageName = "query_embedding" if purpose == "query" else "index_embedding"
+    with measured(stage, space) as sample:
+        batch = provider.embed(inputs, purpose=purpose)
+        if not isinstance(batch, EmbeddingBatch) or batch.space != space or provider.space != space:
+            raise EmbeddingUnavailable("Provider returned a different embedding space.")
+        if not isinstance(batch.vectors, tuple) or len(batch.vectors) != len(inputs):
+            raise EmbeddingUnavailable("Provider returned an unexpected number of embeddings.")
+        result = EmbeddingBatch(
+            space,
+            tuple(normalized_vector(vector, space.dimensions) for vector in batch.vectors),
+            input_token_count(batch.input_tokens),
+        )
+        sample.embedding_tokens = result.input_tokens
+        return result
 
 
 def validated_embed(

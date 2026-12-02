@@ -156,3 +156,51 @@ def test_whitespace_chunk_retains_its_span_and_retrieval_rank() -> None:
     assert ranked[1].hit is first and ranked[1].retrieval_rank == 1 and ranked[1].rank == 2
     evidence = build_evidence(tuple(item.hit.candidate for item in ranked), 2, 100)
     assert [item.candidate for item in evidence] == [second.candidate]
+
+
+def test_x64_precision_is_bound_to_the_worker_and_model_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+    from unittest.mock import patch
+
+    from atlas_knowledge.infrastructure import reranking
+
+    monkeypatch.setenv("ATLAS_RERANKER_MODEL_FILE", str(tmp_path / "model.zip"))
+    monkeypatch.setattr(reranking, "version", lambda _: "test-version")
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    monkeypatch.delenv("ATLAS_RERANKER_X64_QUANT_PRECISION", raising=False)
+    native = get_reranker("tinybert")
+    assert native.identity.provider == (
+        "joint-wordpiece-256-v1/onnxruntime-cpu@test-version/tokenizers@test-version"
+    )
+    monkeypatch.setenv("ATLAS_RERANKER_X64_QUANT_PRECISION", "1")
+    precise = get_reranker("tinybert")
+    assert precise.identity.revision == native.identity.revision
+    assert "/x64-u8u8/" in precise.identity.provider
+    for encoder, flag in ((native, "0"), (precise, "1")):
+        with patch.object(subprocess, "run", side_effect=FileNotFoundError) as dispatch:
+            with pytest.raises(ProviderUnavailable):
+                encoder.score("fixture", ("fixture passage",))
+            assert dispatch.call_args.args[0][-1] == flag
+    monkeypatch.setenv("ATLAS_RERANKER_X64_QUANT_PRECISION", "invalid")
+    with pytest.raises(ProviderUnavailable):
+        get_reranker("tinybert")
+
+
+def test_benchmark_emulator_is_pinned_before_execution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from atlas_knowledge.infrastructure import reranking
+
+    emulator = tmp_path / "emulator"
+    emulator.write_bytes(b"fixture")
+    monkeypatch.setattr(reranking, "version", lambda _: "fixture")
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    monkeypatch.setenv("ATLAS_RERANKER_MODEL_FILE", str(tmp_path / "model.zip"))
+    monkeypatch.setenv("ATLAS_RERANKER_X64_QUANT_PRECISION", "1")
+    monkeypatch.setenv("ATLAS_BENCHMARK_TINYBERT_QEMU", str(emulator))
+    encoder = get_reranker("tinybert")
+    assert "/qemu-7.2.22-Haswell-v1/" in encoder.identity.provider
+    with pytest.raises(ProviderUnavailable, match="differs from its pin"):
+        encoder.score("fixture", ("fixture passage",))

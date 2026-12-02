@@ -1,15 +1,16 @@
 """Wire adapters for OpenAI-compatible and Ollama embedding services."""
 
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal, cast
 
 from atlas_knowledge.application.embeddings import input_token_count
-from atlas_knowledge.application.retrieval import EmbeddingUnavailable
+from atlas_knowledge.application.retrieval import EmbeddingTimeout, EmbeddingUnavailable
 from atlas_knowledge.domain.retrieval import EmbeddingBatch, EmbeddingSpace, Vector
 from atlas_knowledge.infrastructure.provider_http import (
     WireFailure,
+    WireTimeout,
     check_ollama_digest,
     request_json,
 )
@@ -24,6 +25,8 @@ class RemoteEmbeddings:
     kind: Literal["openai-compatible", "ollama"]
     base_url: str
     api_key_env: str | None
+    before_send: Callable[[], None] | None = None
+    check_profile: Callable[[], None] | None = None
 
     def _request(
         self, route: str, body: dict[str, object] | None = None, *, deadline: float
@@ -35,9 +38,13 @@ class RemoteEmbeddings:
                 body,
                 api_key_env=self.api_key_env,
                 deadline=deadline,
+                before_send=self.before_send,
+                check_profile=self.check_profile,
                 max_response=MAX_RESPONSE_BYTES,
                 max_request=8 * 1024 * 1024,
             )
+        except WireTimeout as error:
+            raise EmbeddingTimeout("Embedding provider exceeded its deadline.") from error
         except WireFailure as error:
             raise EmbeddingUnavailable(str(error)) from error
 

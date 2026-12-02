@@ -1,0 +1,38 @@
+name: Self-hosted operations
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    name: Clean deployment and independent restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: ./scripts/check-deployment.sh
+
+  audit:
+    name: Dependency and production image advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build deployment images and scan their installed packages
+        run: |
+          export ATLAS_STATE_DIR="$RUNNER_TEMP/atlas-audit-state"
+          python3 deployment/init.py "$ATLAS_STATE_DIR"
+          compose=(docker compose -f deployment/production.yaml)
+          "${compose[@]}" build api web db
+          "${compose[@]}" pull --ignore-buildable db
+          mapfile -t images < <("${compose[@]}" config --images | sort -u)
+          test "${#images[@]}" -eq 3
+          ./scripts/check-security.sh "${images[@]}"

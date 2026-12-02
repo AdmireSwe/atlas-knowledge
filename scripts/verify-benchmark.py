@@ -278,6 +278,7 @@ def observations(
             in {
                 (409, "incomplete_index"),
                 (503, "embedding_unavailable"),
+                (503, "embedding_timeout"),
                 (503, "storage_unavailable"),
             }
         )
@@ -290,7 +291,7 @@ def observations(
                 408
                 if error == "http_408"
                 else 504
-                if error in ("client_timeout", "inference_timeout", "http_504")
+                if error in ("client_timeout", "inference_timeout", "http_504", "embedding_timeout")
                 else (500 if error else 200)
             )
             wall = row["probe_wall_ms"]
@@ -373,7 +374,8 @@ def verify_execution(
     success = [r for r in rows if r["http_status"] == 200]
     errors = len(rows) - len(success)
     timeouts = sum(
-        r["http_status"] in (408, 504) or r["error_code"] == "client_timeout" for r in rows
+        r["http_status"] in (408, 504) or r["error_code"] in ("client_timeout", "embedding_timeout")
+        for r in rows
     )
     for key, expectation in (
         ("attempts", len(rows)),

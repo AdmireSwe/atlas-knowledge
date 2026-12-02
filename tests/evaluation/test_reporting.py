@@ -32,6 +32,7 @@ from atlas_knowledge.evaluation.runtime import LocalAPI
         (502, "invalid_model_output", {"stage": "reranking"}, None, False),
         (409, "incomplete_index", None, None, False),
         (503, "embedding_unavailable", None, None, False),
+        (503, "embedding_timeout", None, None, False),
         (503, "storage_unavailable", None, None, False),
         (413, "answer_request_too_large", None, None, False),
         (422, "answer_request_invalid", None, None, False),

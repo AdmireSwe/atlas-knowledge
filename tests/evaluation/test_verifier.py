@@ -155,6 +155,7 @@ def test_duplicate_runs_and_missing_scheduled_cells_are_rejected() -> None:
         (413, "answer_request_too_large", False),
         (409, "incomplete_index", False),
         (503, "embedding_unavailable", False),
+        (503, "embedding_timeout", False),
         (503, "storage_unavailable", False),
         (500, "incomplete_index", True),
     ],

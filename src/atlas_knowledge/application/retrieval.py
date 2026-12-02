@@ -43,6 +43,10 @@ class EmbeddingUnavailable(Exception):
     """A configured provider is unavailable or emitted an incompatible response."""
 
 
+class EmbeddingTimeout(EmbeddingUnavailable):
+    """Embedding inference exceeded its time budget."""
+
+
 @dataclass(frozen=True, slots=True)
 class SearchResult:
     scope: AuthorizedScope

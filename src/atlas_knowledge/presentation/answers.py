@@ -18,6 +18,7 @@ from atlas_knowledge.infrastructure.reranking import get_reranker as resolve_rer
 from atlas_knowledge.presentation.access import (
     Authorization,
     Identifier,
+    ModelSelection,
     PathId,
     authorize_collections,
 )
@@ -39,6 +40,9 @@ class RerankRequest(SearchRequest):
     reranker_profile: Identifier
     rerank_depth: int = Field(default=10, ge=1, le=32)
 
+    def model_selection(self) -> ModelSelection:
+        return (*super().model_selection(), ("reranking", self.reranker_profile))
+
 
 class AnswerRequest(SearchRequest):
     generation_profile: Identifier
@@ -48,6 +52,12 @@ class AnswerRequest(SearchRequest):
     max_context_chars: int = Field(default=12000, ge=1, le=32768)
     max_output_tokens: int = Field(default=384, ge=1, le=2048)
     temperature: float = Field(default=0.0, ge=0.0, le=2.0, allow_inf_nan=False)
+
+    def model_selection(self) -> ModelSelection:
+        models = super().model_selection()
+        if self.reranker_profile:
+            models += (("reranking", self.reranker_profile),)
+        return (*models, ("generation", self.generation_profile))
 
 
 class SourceSpan(ChunkLocator):
@@ -160,7 +170,13 @@ def inference_context(
     authorization: Authorization,
     provider_for: ProviderResolver,
 ) -> Iterator[tuple[Callable[[], SearchResult], Callable[[], AuthorizedScope]]]:
-    refresh = partial(authorize_collections, workspace_id, request.collections, authorization)
+    refresh = partial(
+        authorize_collections,
+        workspace_id,
+        request.collections,
+        authorization,
+        models=request.model_selection(),
+    )
     scope = refresh()
     if not inference_slots.acquire(blocking=False):
         raise HTTPException(

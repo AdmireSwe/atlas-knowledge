@@ -9,8 +9,12 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from ipaddress import ip_address
+from ipaddress import IPv6Address, ip_address
 from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from atlas_knowledge.infrastructure.configuration import provider_secret, read_configuration
 
 
 class WireFailure(Exception):
@@ -32,24 +36,78 @@ def endpoint(configured: str) -> str:
         or not url.hostname
         or url.username is not None
         or url.password is not None
-        or url.query
-        or url.fragment
+        or "?" in configured
+        or "#" in configured
+        or "\\" in configured
+        or "%" in configured
+        or any(segment in {".", ".."} for segment in url.path.split("/"))
+        or "//" in url.path
         or not configured.isascii()
         or any(ord(char) <= 32 or ord(char) == 127 for char in configured)
     ):
         raise ValueError("Invalid model endpoint.")
     host = url.hostname
+    try:
+        address = ip_address(host)
+    except ValueError:
+        address = None
+        if not re.fullmatch(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?", host):
+            raise ValueError("Invalid model hostname.") from None
+    if address is not None and (
+        address.is_link_local or address.is_multicast or address.is_unspecified
+    ):
+        raise ValueError("Invalid model destination.")
     if url.scheme == "http" and host != "localhost":
-        try:
-            local = ip_address(host).is_loopback
-        except ValueError:
-            local = False
-        if not local:
+        if address is None or not address.is_loopback:
             raise ValueError("Non-loopback model endpoints require HTTPS.")
     authority = f"[{host}]" if ":" in host else host
     if url.port is not None and url.port != (443 if url.scheme == "https" else 80):
         authority += f":{url.port}"
     return f"{url.scheme}://{authority}{url.path.rstrip('/')}"
+
+
+class _Destination(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    base_url: str = Field(max_length=2048)
+    api_key_env: str | None = Field(default=None, pattern=r"^[a-zA-Z_][a-zA-Z_0-9]*$")
+
+
+class _Destinations(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    endpoints: list[_Destination]
+
+
+def permitted_endpoints() -> set[tuple[str, str | None]] | None:
+    path = os.getenv("ATLAS_PROVIDER_ENDPOINTS_FILE")
+    if path is None:
+        if os.getenv("ATLAS_ENVIRONMENT") == "production":
+            return set()
+        return None  # Standalone legacy deployments use the operator's profile file itself.
+    config = _Destinations.model_validate_json(read_configuration(path))
+    return {(endpoint(item.base_url), item.api_key_env) for item in config.endpoints}
+
+
+def permitted_endpoint(base: str, key: str | None) -> str:
+    canonical = endpoint(base)
+    policy = permitted_endpoints()
+    if policy is not None and (canonical, key) not in policy:
+        raise ValueError("Model endpoint and credential are outside the operator's policy.")
+    return canonical
+
+
+def _check_peer(hostname: str, scheme: str, peer: str) -> None:
+    address = ip_address(peer)
+    # Convert mapped v4 peers before applying link-local/loopback checks.
+    if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if address.is_link_local or address.is_multicast or address.is_unspecified:
+        raise ValueError("Invalid model peer.")
+    if scheme == "http" and not address.is_loopback:
+        raise ValueError("Plain HTTP requires a loopback peer.")
+    if address.is_loopback and hostname != "localhost":
+        # A regular DNS hostname must never be redirected to a process on this machine.
+        if not ip_address(hostname).is_loopback:
+            raise ValueError("Loopback requires an explicitly local endpoint.")
 
 
 def ollama_revision(revision: str) -> str:
@@ -155,23 +213,18 @@ def request_json(
     max_response: int,
     max_request: int,
     before_send: Callable[[], None] | None = None,
+    check_profile: Callable[[], None] | None = None,
 ) -> dict[str, object]:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise WireTimeout("Model provider request exceeded its deadline.")
-    url = urlsplit(base_url)
+    try:
+        url = urlsplit(permitted_endpoint(base_url, api_key_env))
+    except (OSError, ValueError):
+        raise WireFailure("Model endpoint policy rejected the configured destination.") from None
     connect = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
     conn = connect(url.hostname or "", port=url.port, timeout=remaining)
     headers = {"Accept": "application/json", "Content-Type": "application/json"}
-    if api_key_env:
-        credential = os.environ.get(api_key_env)
-        if (
-            not credential
-            or not credential.isascii()
-            or any(ord(c) < 33 or ord(c) == 127 for c in credential)
-        ):
-            raise WireFailure("Model provider credential is unavailable or invalid.")
-        headers["Authorization"] = "Bearer " + credential
     timer: threading.Timer | None = None
     try:
         with _transport_errors(deadline):
@@ -201,6 +254,17 @@ def request_json(
         # Authorization failures propagate to the caller with their original type and status.
         if before_send is not None:
             before_send()
+        # A grant names a capability-specific alias. Its global destination may still be
+        # permitted for another alias after an operator withdraws or remaps this one.
+        if check_profile is not None:
+            check_profile()
+        try:
+            permitted_endpoint(base_url, api_key_env)
+            _check_peer(url.hostname or "", url.scheme, transport.getpeername()[0])
+            if api_key_env:
+                headers["Authorization"] = "Bearer " + provider_secret(api_key_env)
+        except (OSError, ValueError):
+            raise WireFailure("Model endpoint or credential is unavailable or forbidden.") from None
         with _transport_errors(deadline):
             if time.monotonic() >= deadline:
                 raise WireTimeout("Model provider request exceeded its deadline.")

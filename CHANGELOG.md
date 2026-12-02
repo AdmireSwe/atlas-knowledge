@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added production reader, writer and administrator roles, expiring and revocable credentials, source-scoped model permissions and confined document parsing. API requests now carry operational IDs, stage timings and attributable usage where measured. The production Compose deployment includes migration, readiness, backup and restore procedures. [Operator runbook](docs/operations.md)
+
 - Added versioned evaluation datasets, configurable comparison runs through the production API, immutable scoped results, blind factual-support review and reproducible reports. Published a six-way comparison of retrieval, chunking, and citation support, including a pinned MiniLM sentence encoder and the existing static-vector baseline. [Field Manual results](benchmarks/results/field-manual-v1/report.md)
 
 - Added v1 reranking and cited-answer endpoints over authorized search results, a pinned local cross-encoder, and schema-constrained OpenAI-compatible and Ollama generation. Responses preserve retrieval evidence and resolve verbatim quotations to immutable publications. Model identities, stage timings and available token counts accompany the result.
