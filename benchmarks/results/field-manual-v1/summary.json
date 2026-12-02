@@ -1,0 +1,2479 @@
+{
+  "dataset": "field-manual",
+  "dataset_revision": 1,
+  "dataset_digest": "b3f309c09efc2ce6f301af3a67c026a9078422c489c1b728d997134b15ad6a85",
+  "matrix_digest": "7b5d86a8ad9fa88d5e499595280cefdaa96bea61607dfec3c27ebf3dd8b8385b",
+  "effective_configuration_digest": "e1eb36b504bb598098f494640d645782568423a89c2bcf1445c97d7bc81935b2",
+  "split": "held_out",
+  "cutoff": 3,
+  "attempts": 72,
+  "relevance_review": "Original fictional workshop documents, questions and initial judgments authored for ATLAS Knowledge by a Codex AI agent. A second Codex AI agent independently graded the full split-local pools. The two agents adjudicated differences before held-out benchmarking. See the digest-pinned review.json for both ballots, the rubric and decisions.",
+  "factual_support_review": {
+    "rubric": "atlas-support-v1",
+    "reviewers": [
+      "independent-evaluation-agent",
+      "codex-support-review"
+    ],
+    "adjudicator": "architecture-third-blind-adjudicator",
+    "agreement": {
+      "paired_claims": 42,
+      "matched_claims": 41,
+      "paired_citations": 42,
+      "matched_citations": 41
+    },
+    "unresolved": 0
+  },
+  "models": {
+    "embeddings": {
+      "minilm": {
+        "dimensions": 384,
+        "fingerprint": "156616d94c210d214cf510062205b9c5ec62cdb8e2d35a819afd75061a9417fa",
+        "model": "sentence-transformers/all-MiniLM-L6-v2",
+        "provider": "minilm-quint8-avx2-single-maskmean256-v1/ort@1.32.0/tokenizers@0.23.3",
+        "revision": "5641a7880f40ebf4035d05e60c5f9b7a9c272c84"
+      },
+      "spacy": {
+        "dimensions": 300,
+        "fingerprint": "59ea7bf3194245676f1c186ecbe8e657a00af9509063e5f37fe858a1246a1f54",
+        "model": "en_core_web_md",
+        "provider": "spacy-static-mean-v1@3.8.18",
+        "revision": "5e6329fe3fecedb1d1a02c3ea2172ee0fede6cea6e4aefb6a02d832dba78a310"
+      }
+    },
+    "generators": {
+      "qwen": {
+        "model": "qwen2.5-0.5b",
+        "provider": "openai-compatible@33727890bab9d3b05c888302d905fa61476a012e670cbb33fe007da36b634990",
+        "revision": "qwen2.5-0.5b-f16-f1ad9d1174ce"
+      }
+    },
+    "rerankers": {
+      "tinybert": {
+        "model": "ms-marco-TinyBERT-L-2-v2",
+        "provider": "joint-wordpiece-256-v1/onnxruntime-cpu@1.32.0/tokenizers@0.23.3",
+        "revision": "752eddf1c5ece3c5e6115e9ab52eb3b16436bbf9b3a091cbb62b5b8eadc47105"
+      }
+    }
+  },
+  "environment": {
+    "architecture": "x86_64",
+    "atlas_knowledge": "0.1.0.dev0",
+    "code_dirty": false,
+    "code_revision": "9d9f35b35b3f9a64037002a2302f69386281f459",
+    "command": "./scripts/run-public-benchmark.sh OUTPUT [PUBLIC_INDEX_DUMP]",
+    "concurrency": 1,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "kernel": "7.0.0-1020-azure",
+    "logical_cpus": 4,
+    "machine": "x86_64",
+    "model_provisioning": {
+      "context_tokens": 4096,
+      "llama_binary_archive_sha256": "1acbf4a98ef27642f09b121def84144dde77b773f1dd6bfd6f131a370c81f7cf",
+      "llama_release": "b6800",
+      "minilm_graph_sha256": "b941bf19f1f1283680f449fa6a7336bb5600bdcd5f84d10ddc5cd72218a0fd21",
+      "minilm_tokenizer_sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+      "qwen_weights_sha256": "f1ad9d1174ce6ab47b584d522634c47e411b75bffdffd9a4e106e21e882392e5",
+      "spacy_sha256": "5e6329fe3fecedb1d1a02c3ea2172ee0fede6cea6e4aefb6a02d832dba78a310",
+      "threads": 3,
+      "tinybert_sha256": "752eddf1c5ece3c5e6115e9ab52eb3b16436bbf9b3a091cbb62b5b8eadc47105"
+    },
+    "os": "Linux",
+    "packages": {
+      "Jinja2": "3.1.6",
+      "MarkupSafe": "3.0.4",
+      "PyYAML": "6.0.4",
+      "Pygments": "2.21.0",
+      "annotated-doc": "0.0.7",
+      "annotated-types": "0.8.0",
+      "anyio": "4.16.0",
+      "ast_serialize": "0.13.1",
+      "atlas-knowledge": "0.1.0.dev0",
+      "blis": "1.3.4",
+      "catalogue": "2.0.10",
+      "certifi": "2026.11.20",
+      "charset-normalizer": "3.5.3",
+      "click": "8.5.1",
+      "cloudpathlib": "0.26.0",
+      "confection": "1.3.4",
+      "cymem": "2.0.16",
+      "defusedxml": "0.7.1",
+      "fastapi": "0.165.0",
+      "filelock": "4.3.2",
+      "flatbuffers": "25.12.19",
+      "fsspec": "2026.9.0",
+      "h11": "0.16.0",
+      "hf-xet": "1.8.0",
+      "httpcore": "1.0.9",
+      "httpcore2": "2.17.0",
+      "httpx": "0.29.0",
+      "httpx2": "2.17.0",
+      "huggingface_hub": "2.5.0",
+      "idna": "3.20",
+      "iniconfig": "2.3.1",
+      "librt": "0.17.0",
+      "markdown-it-py": "4.3.0",
+      "mdurl": "0.1.2",
+      "murmurhash": "1.0.16",
+      "mypy": "2.4.1",
+      "mypy_extensions": "1.2.0",
+      "numpy": "2.5.5",
+      "onnxruntime": "1.32.0",
+      "opentelemetry-api": "1.45.3",
+      "packaging": "26.4",
+      "pathspec": "1.1.1",
+      "pluggy": "1.7.0",
+      "preshed": "3.0.15",
+      "protobuf": "7.36.2",
+      "psycopg": "3.3.9",
+      "psycopg-binary": "3.3.9",
+      "pydantic": "2.14.4",
+      "pydantic_core": "2.50.5",
+      "pypdf": "7.2.0",
+      "pytest": "9.2.0",
+      "requests": "2.34.2",
+      "rich": "15.0.0",
+      "ruff": "0.17.6",
+      "setuptools": "84.2.1",
+      "shellingham": "1.5.4",
+      "smart_open": "10.0.1",
+      "spacy": "3.8.18",
+      "spacy-legacy": "3.0.12",
+      "spacy-loggers": "1.0.5",
+      "srsly": "2.5.6",
+      "starlette": "1.10.0",
+      "thinc": "8.3.14",
+      "tokenizers": "0.23.3",
+      "tqdm": "4.70.1",
+      "truststore": "0.10.5",
+      "typer": "0.29.3",
+      "types-defusedxml": "0.7.0.20260504",
+      "typing-inspection": "0.4.5",
+      "typing_extensions": "4.16.0",
+      "urllib3": "2.8.0",
+      "uvicorn": "0.55.0",
+      "wasabi": "1.1.3",
+      "weasel": "1.0.1",
+      "wrapt": "2.5.2"
+    },
+    "pgvector": "0.8.2",
+    "postgresql": "17.10 (Debian 17.10-1.pgdg12+1)",
+    "public_corpus": "field-manual",
+    "python": "3.12.16",
+    "ram_bytes": 16760320000,
+    "repetitions": 1,
+    "started_utc": "2026-12-02T11:57:58.128298+00:00",
+    "trial": "cold",
+    "uv_lock_sha256": "8a3b36710bc2271327f939ede6641fa1cb2bceb0deec851b97c787f1a4d3a5e3",
+    "warmup_queries": 0
+  },
+  "indexing": {
+    "attempts": 120,
+    "currency": "USD",
+    "embedding_cost": {
+      "known": 0,
+      "known_sum": null,
+      "total": null,
+      "unknown": 72
+    },
+    "error_rate": 0.0,
+    "errors": 0,
+    "generation_cost": {
+      "known": 0,
+      "known_sum": null,
+      "total": null,
+      "unknown": 0
+    },
+    "latency_ms": {
+      "embedding": {
+        "n": 72,
+        "p50": 27.98353149999855,
+        "p95": 134.15579584999907
+      },
+      "generation": {
+        "n": 0,
+        "p50": null,
+        "p95": null
+      },
+      "ingestion": {
+        "n": 48,
+        "p50": 77.58359500000722,
+        "p95": 128.81276000000668
+      },
+      "retrieval_including_reranking": {
+        "n": 0,
+        "p50": null,
+        "p95": null
+      },
+      "wall": {
+        "n": 120,
+        "p50": 45.38014649999411,
+        "p95": 130.36663310000023
+      }
+    },
+    "reused": 0,
+    "successes": 120,
+    "successful_latency_ms": {
+      "embedding": {
+        "n": 72,
+        "p50": 27.98353149999855,
+        "p95": 134.15579584999907
+      },
+      "generation": {
+        "n": 0,
+        "p50": null,
+        "p95": null
+      },
+      "ingestion": {
+        "n": 48,
+        "p50": 77.58359500000722,
+        "p95": 128.81276000000668
+      },
+      "retrieval_including_reranking": {
+        "n": 0,
+        "p50": null,
+        "p95": null
+      },
+      "wall": {
+        "n": 120,
+        "p50": 45.38014649999411,
+        "p95": 130.36663310000023
+      }
+    },
+    "timeout_rate": 0.0,
+    "timeouts": 0,
+    "tokens": {
+      "cached_input_tokens": {
+        "known": 0,
+        "known_sum": null,
+        "total": null,
+        "unknown": 0
+      },
+      "embedding_tokens": {
+        "known": 0,
+        "known_sum": null,
+        "total": null,
+        "unknown": 72
+      },
+      "input_tokens": {
+        "known": 0,
+        "known_sum": null,
+        "total": null,
+        "unknown": 0
+      },
+      "output_tokens": {
+        "known": 0,
+        "known_sum": null,
+        "total": null,
+        "unknown": 0
+      }
+    },
+    "total_cost": {
+      "known": 0,
+      "known_sum": null,
+      "total": null,
+      "unknown": 72
+    }
+  },
+  "variants": {
+    "hybrid-short": {
+      "answer": {
+        "answer_coverage": {
+          "among_assessed": 0.9090909090909091,
+          "denominator": 11,
+          "numerator": 10,
+          "unknown": 0,
+          "value": 0.9090909090909091
+        },
+        "answer_coverage_among_successes": {
+          "among_assessed": 1.0,
+          "denominator": 10,
+          "numerator": 10,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "attempts": 12,
+        "citation_correctness": {
+          "among_assessed": 0.2727272727272727,
+          "denominator": 11,
+          "numerator": 3,
+          "unknown": 0,
+          "value": 0.2727272727272727
+        },
+        "citation_labels": {
+          "supported": 3,
+          "unsupported": 8
+        },
+        "citation_location_validity": {
+          "among_assessed": 1.0,
+          "denominator": 11,
+          "numerator": 11,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "claim_labels": {
+          "supported": 7,
+          "unsupported": 4
+        },
+        "correct_abstention": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "correct_abstention_among_successes": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "errors": 1,
+        "groundedness": {
+          "among_assessed": 0.6363636363636364,
+          "denominator": 11,
+          "numerator": 7,
+          "unknown": 0,
+          "value": 0.6363636363636364
+        },
+        "supporting_citation_coverage": {
+          "among_assessed": 0.2727272727272727,
+          "denominator": 11,
+          "numerator": 3,
+          "unknown": 0,
+          "value": 0.2727272727272727
+        },
+        "timeouts": 0
+      },
+      "answerable_queries": 11,
+      "execution": {
+        "indexing": {
+          "attempts": 0,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "error_rate": null,
+          "errors": 0,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "successes": 0,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "timeout_rate": null,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "query": {
+          "attempts": 12,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "error_rate": 0.08333333333333333,
+          "errors": 1,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 12,
+              "p50": 2088.1225790000144,
+              "p95": 2464.3986448999694
+            },
+            "retrieval": {
+              "n": 12,
+              "p50": 23.56865749999315,
+              "p95": 25.382850050021943
+            },
+            "retrieval_including_reranking": {
+              "n": 12,
+              "p50": 23.56865749999315,
+              "p95": 25.382850050021943
+            },
+            "total": {
+              "n": 12,
+              "p50": 2112.1161785000313,
+              "p95": 2487.82097145004
+            },
+            "wall": {
+              "n": 12,
+              "p50": 2115.0232770000343,
+              "p95": 2490.916333200005
+            }
+          },
+          "successes": 11,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 11,
+              "p50": 2093.359448000001,
+              "p95": 2473.498661999969
+            },
+            "retrieval": {
+              "n": 11,
+              "p50": 23.600673999965238,
+              "p95": 25.478435500019714
+            },
+            "retrieval_including_reranking": {
+              "n": 11,
+              "p50": 23.600673999965238,
+              "p95": 25.478435500019714
+            },
+            "total": {
+              "n": 11,
+              "p50": 2117.3265550000337,
+              "p95": 2496.9966085000406
+            },
+            "wall": {
+              "n": 11,
+              "p50": 2120.2530320000506,
+              "p95": 2500.121906000004
+            }
+          },
+          "timeout_rate": 0.0,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "input_tokens": {
+              "known": 12,
+              "known_sum": 4858,
+              "total": 4858,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 12,
+              "known_sum": 686,
+              "total": 686,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          }
+        }
+      },
+      "retrieval": {
+        "mrr_at_k": 0.5606060606060607,
+        "ndcg_at_k": 0.6204252763843043,
+        "precision_at_k": 0.3333333333333333,
+        "recall_at_k": 0.7272727272727273
+      },
+      "retrieval_probes": {
+        "attempts": 1,
+        "currency": "USD",
+        "embedding_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 1
+        },
+        "error_rate": 0.0,
+        "errors": 0,
+        "generation_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 1,
+            "p50": 27.560778999998092,
+            "p95": 27.560778999998092
+          }
+        },
+        "successes": 1,
+        "successful_latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 1,
+            "p50": 27.560778999998092,
+            "p95": 27.560778999998092
+          }
+        },
+        "timeout_rate": 0.0,
+        "timeouts": 0,
+        "tokens": {
+          "cached_input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "embedding_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 1
+          },
+          "input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "total_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 1
+        }
+      },
+      "retrieval_queries_measured": 11
+    },
+    "hybrid-static": {
+      "answer": {
+        "answer_coverage": {
+          "among_assessed": 0.8181818181818182,
+          "denominator": 11,
+          "numerator": 9,
+          "unknown": 0,
+          "value": 0.8181818181818182
+        },
+        "answer_coverage_among_successes": {
+          "among_assessed": 1.0,
+          "denominator": 9,
+          "numerator": 9,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "attempts": 12,
+        "citation_correctness": {
+          "among_assessed": 0.4,
+          "denominator": 10,
+          "numerator": 4,
+          "unknown": 0,
+          "value": 0.4
+        },
+        "citation_labels": {
+          "supported": 4,
+          "unsupported": 6
+        },
+        "citation_location_validity": {
+          "among_assessed": 1.0,
+          "denominator": 10,
+          "numerator": 10,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "claim_labels": {
+          "supported": 7,
+          "unsupported": 3
+        },
+        "correct_abstention": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "correct_abstention_among_successes": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "errors": 2,
+        "groundedness": {
+          "among_assessed": 0.7,
+          "denominator": 10,
+          "numerator": 7,
+          "unknown": 0,
+          "value": 0.7
+        },
+        "supporting_citation_coverage": {
+          "among_assessed": 0.4,
+          "denominator": 10,
+          "numerator": 4,
+          "unknown": 0,
+          "value": 0.4
+        },
+        "timeouts": 0
+      },
+      "answerable_queries": 11,
+      "execution": {
+        "indexing": {
+          "attempts": 0,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "error_rate": null,
+          "errors": 0,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "successes": 0,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "timeout_rate": null,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "query": {
+          "attempts": 12,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "error_rate": 0.16666666666666666,
+          "errors": 2,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 12,
+              "p50": 2522.9667530000197,
+              "p95": 3492.6830961499813
+            },
+            "retrieval": {
+              "n": 12,
+              "p50": 22.73769599999298,
+              "p95": 24.27912295001846
+            },
+            "retrieval_including_reranking": {
+              "n": 12,
+              "p50": 22.73769599999298,
+              "p95": 24.27912295001846
+            },
+            "total": {
+              "n": 12,
+              "p50": 2546.3861190000043,
+              "p95": 3515.833617299992
+            },
+            "wall": {
+              "n": 12,
+              "p50": 2550.3466695000016,
+              "p95": 3518.8239824500283
+            }
+          },
+          "successes": 10,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 10,
+              "p50": 2289.455408000009,
+              "p95": 3536.485938849986
+            },
+            "retrieval": {
+              "n": 10,
+              "p50": 22.73769599999298,
+              "p95": 23.559322750017486
+            },
+            "retrieval_including_reranking": {
+              "n": 10,
+              "p50": 22.73769599999298,
+              "p95": 23.559322750017486
+            },
+            "total": {
+              "n": 10,
+              "p50": 2313.1742085000155,
+              "p95": 3559.6518046999936
+            },
+            "wall": {
+              "n": 10,
+              "p50": 2316.4575100000206,
+              "p95": 3562.6426685500282
+            }
+          },
+          "timeout_rate": 0.0,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "input_tokens": {
+              "known": 12,
+              "known_sum": 5890,
+              "total": 5890,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 12,
+              "known_sum": 854,
+              "total": 854,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          }
+        }
+      },
+      "retrieval": {
+        "mrr_at_k": 0.6363636363636364,
+        "ndcg_at_k": 0.6746302074530857,
+        "precision_at_k": 0.3333333333333333,
+        "recall_at_k": 0.7272727272727273
+      },
+      "retrieval_probes": {
+        "attempts": 2,
+        "currency": "USD",
+        "embedding_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 2
+        },
+        "error_rate": 0.0,
+        "errors": 0,
+        "generation_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 2,
+            "p50": 25.684900000001676,
+            "p95": 26.56346019999063
+          }
+        },
+        "successes": 2,
+        "successful_latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 2,
+            "p50": 25.684900000001676,
+            "p95": 26.56346019999063
+          }
+        },
+        "timeout_rate": 0.0,
+        "timeouts": 0,
+        "tokens": {
+          "cached_input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "embedding_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 2
+          },
+          "input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "total_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 2
+        }
+      },
+      "retrieval_queries_measured": 11
+    },
+    "lexical": {
+      "answer": {
+        "answer_coverage": {
+          "among_assessed": 0.0,
+          "denominator": 11,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "answer_coverage_among_successes": {
+          "among_assessed": 0.0,
+          "denominator": 11,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "attempts": 12,
+        "citation_correctness": {
+          "among_assessed": null,
+          "denominator": 0,
+          "numerator": 0,
+          "unknown": 0,
+          "value": null
+        },
+        "citation_labels": {},
+        "citation_location_validity": {
+          "among_assessed": null,
+          "denominator": 0,
+          "numerator": 0,
+          "unknown": 0,
+          "value": null
+        },
+        "claim_labels": {},
+        "correct_abstention": {
+          "among_assessed": 1.0,
+          "denominator": 1,
+          "numerator": 1,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "correct_abstention_among_successes": {
+          "among_assessed": 1.0,
+          "denominator": 1,
+          "numerator": 1,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "errors": 0,
+        "groundedness": {
+          "among_assessed": null,
+          "denominator": 0,
+          "numerator": 0,
+          "unknown": 0,
+          "value": null
+        },
+        "supporting_citation_coverage": {
+          "among_assessed": null,
+          "denominator": 0,
+          "numerator": 0,
+          "unknown": 0,
+          "value": null
+        },
+        "timeouts": 0
+      },
+      "answerable_queries": 11,
+      "execution": {
+        "indexing": {
+          "attempts": 0,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "error_rate": null,
+          "errors": 0,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "successes": 0,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "timeout_rate": null,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "query": {
+          "attempts": 12,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "error_rate": 0.0,
+          "errors": 0,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval": {
+              "n": 12,
+              "p50": 11.125739000007684,
+              "p95": 12.557942150002077
+            },
+            "retrieval_including_reranking": {
+              "n": 12,
+              "p50": 11.125739000007684,
+              "p95": 12.557942150002077
+            },
+            "total": {
+              "n": 12,
+              "p50": 11.283031500013863,
+              "p95": 12.748781149987565
+            },
+            "wall": {
+              "n": 12,
+              "p50": 12.944462999996631,
+              "p95": 16.323162199994098
+            }
+          },
+          "successes": 12,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval": {
+              "n": 12,
+              "p50": 11.125739000007684,
+              "p95": 12.557942150002077
+            },
+            "retrieval_including_reranking": {
+              "n": 12,
+              "p50": 11.125739000007684,
+              "p95": 12.557942150002077
+            },
+            "total": {
+              "n": 12,
+              "p50": 11.283031500013863,
+              "p95": 12.748781149987565
+            },
+            "wall": {
+              "n": 12,
+              "p50": 12.944462999996631,
+              "p95": 16.323162199994098
+            }
+          },
+          "timeout_rate": 0.0,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        }
+      },
+      "retrieval": {
+        "mrr_at_k": 0.0,
+        "ndcg_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "recall_at_k": 0.0
+      },
+      "retrieval_probes": {
+        "attempts": 0,
+        "currency": "USD",
+        "embedding_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        },
+        "error_rate": null,
+        "errors": 0,
+        "generation_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "successes": 0,
+        "successful_latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "timeout_rate": null,
+        "timeouts": 0,
+        "tokens": {
+          "cached_input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "embedding_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "total_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        }
+      },
+      "retrieval_queries_measured": 11
+    },
+    "reranked-static": {
+      "answer": {
+        "answer_coverage": {
+          "among_assessed": 1.0,
+          "denominator": 11,
+          "numerator": 11,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "answer_coverage_among_successes": {
+          "among_assessed": 1.0,
+          "denominator": 11,
+          "numerator": 11,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "attempts": 12,
+        "citation_correctness": {
+          "among_assessed": 0.6666666666666666,
+          "denominator": 12,
+          "numerator": 8,
+          "unknown": 0,
+          "value": 0.6666666666666666
+        },
+        "citation_labels": {
+          "supported": 8,
+          "unsupported": 4
+        },
+        "citation_location_validity": {
+          "among_assessed": 1.0,
+          "denominator": 12,
+          "numerator": 12,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "claim_labels": {
+          "supported": 11,
+          "unsupported": 1
+        },
+        "correct_abstention": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "correct_abstention_among_successes": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "errors": 0,
+        "groundedness": {
+          "among_assessed": 0.9166666666666666,
+          "denominator": 12,
+          "numerator": 11,
+          "unknown": 0,
+          "value": 0.9166666666666666
+        },
+        "supporting_citation_coverage": {
+          "among_assessed": 0.6666666666666666,
+          "denominator": 12,
+          "numerator": 8,
+          "unknown": 0,
+          "value": 0.6666666666666666
+        },
+        "timeouts": 0
+      },
+      "answerable_queries": 11,
+      "execution": {
+        "indexing": {
+          "attempts": 0,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "error_rate": null,
+          "errors": 0,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "successes": 0,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "timeout_rate": null,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "query": {
+          "attempts": 12,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "error_rate": 0.0,
+          "errors": 0,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 12,
+              "p50": 2537.139374999981,
+              "p95": 3423.527613449974
+            },
+            "reranking": {
+              "n": 12,
+              "p50": 214.56722250002258,
+              "p95": 214.69595189996937
+            },
+            "retrieval": {
+              "n": 12,
+              "p50": 23.21731800000748,
+              "p95": 24.076641800007792
+            },
+            "retrieval_including_reranking": {
+              "n": 12,
+              "p50": 237.8096575000086,
+              "p95": 238.73294269996563
+            },
+            "total": {
+              "n": 12,
+              "p50": 2776.3930745000207,
+              "p95": 3661.9032221999814
+            },
+            "wall": {
+              "n": 12,
+              "p50": 2780.7523814999795,
+              "p95": 3666.3168865500093
+            }
+          },
+          "successes": 12,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 12,
+              "p50": 2537.139374999981,
+              "p95": 3423.527613449974
+            },
+            "reranking": {
+              "n": 12,
+              "p50": 214.56722250002258,
+              "p95": 214.69595189996937
+            },
+            "retrieval": {
+              "n": 12,
+              "p50": 23.21731800000748,
+              "p95": 24.076641800007792
+            },
+            "retrieval_including_reranking": {
+              "n": 12,
+              "p50": 237.8096575000086,
+              "p95": 238.73294269996563
+            },
+            "total": {
+              "n": 12,
+              "p50": 2776.3930745000207,
+              "p95": 3661.9032221999814
+            },
+            "wall": {
+              "n": 12,
+              "p50": 2780.7523814999795,
+              "p95": 3666.3168865500093
+            }
+          },
+          "timeout_rate": 0.0,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "input_tokens": {
+              "known": 12,
+              "known_sum": 6171,
+              "total": 6171,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 12,
+              "known_sum": 775,
+              "total": 775,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          }
+        }
+      },
+      "retrieval": {
+        "mrr_at_k": 0.7727272727272727,
+        "ndcg_at_k": 0.7938705420978368,
+        "precision_at_k": 0.36363636363636365,
+        "recall_at_k": 0.8181818181818182
+      },
+      "retrieval_probes": {
+        "attempts": 0,
+        "currency": "USD",
+        "embedding_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        },
+        "error_rate": null,
+        "errors": 0,
+        "generation_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "successes": 0,
+        "successful_latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "timeout_rate": null,
+        "timeouts": 0,
+        "tokens": {
+          "cached_input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "embedding_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "total_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        }
+      },
+      "retrieval_queries_measured": 11
+    },
+    "semantic-minilm": {
+      "answer": {
+        "answer_coverage": {
+          "among_assessed": 1.0,
+          "denominator": 11,
+          "numerator": 11,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "answer_coverage_among_successes": {
+          "among_assessed": 1.0,
+          "denominator": 11,
+          "numerator": 11,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "attempts": 12,
+        "citation_correctness": {
+          "among_assessed": 0.5,
+          "denominator": 12,
+          "numerator": 6,
+          "unknown": 0,
+          "value": 0.5
+        },
+        "citation_labels": {
+          "contradicted": 1,
+          "supported": 6,
+          "unsupported": 5
+        },
+        "citation_location_validity": {
+          "among_assessed": 1.0,
+          "denominator": 12,
+          "numerator": 12,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "claim_labels": {
+          "contradicted": 1,
+          "supported": 10,
+          "unsupported": 1
+        },
+        "correct_abstention": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "correct_abstention_among_successes": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "errors": 0,
+        "groundedness": {
+          "among_assessed": 0.8333333333333334,
+          "denominator": 12,
+          "numerator": 10,
+          "unknown": 0,
+          "value": 0.8333333333333334
+        },
+        "supporting_citation_coverage": {
+          "among_assessed": 0.5,
+          "denominator": 12,
+          "numerator": 6,
+          "unknown": 0,
+          "value": 0.5
+        },
+        "timeouts": 0
+      },
+      "answerable_queries": 11,
+      "execution": {
+        "indexing": {
+          "attempts": 0,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "error_rate": null,
+          "errors": 0,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "successes": 0,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "timeout_rate": null,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "query": {
+          "attempts": 12,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "error_rate": 0.0,
+          "errors": 0,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 12,
+              "p50": 2135.2823709999884,
+              "p95": 3051.035545850007
+            },
+            "retrieval": {
+              "n": 12,
+              "p50": 21.359558000028755,
+              "p95": 25.57447684998806
+            },
+            "retrieval_including_reranking": {
+              "n": 12,
+              "p50": 21.359558000028755,
+              "p95": 25.57447684998806
+            },
+            "total": {
+              "n": 12,
+              "p50": 2157.2720819999913,
+              "p95": 3072.3307577000014
+            },
+            "wall": {
+              "n": 12,
+              "p50": 2161.4306889999853,
+              "p95": 3075.5372091500076
+            }
+          },
+          "successes": 12,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 12,
+              "p50": 2135.2823709999884,
+              "p95": 3051.035545850007
+            },
+            "retrieval": {
+              "n": 12,
+              "p50": 21.359558000028755,
+              "p95": 25.57447684998806
+            },
+            "retrieval_including_reranking": {
+              "n": 12,
+              "p50": 21.359558000028755,
+              "p95": 25.57447684998806
+            },
+            "total": {
+              "n": 12,
+              "p50": 2157.2720819999913,
+              "p95": 3072.3307577000014
+            },
+            "wall": {
+              "n": 12,
+              "p50": 2161.4306889999853,
+              "p95": 3075.5372091500076
+            }
+          },
+          "timeout_rate": 0.0,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "input_tokens": {
+              "known": 12,
+              "known_sum": 5962,
+              "total": 5962,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 12,
+              "known_sum": 762,
+              "total": 762,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          }
+        }
+      },
+      "retrieval": {
+        "mrr_at_k": 0.9545454545454546,
+        "ndcg_at_k": 0.9782407285733782,
+        "precision_at_k": 0.45454545454545453,
+        "recall_at_k": 1.0
+      },
+      "retrieval_probes": {
+        "attempts": 0,
+        "currency": "USD",
+        "embedding_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        },
+        "error_rate": null,
+        "errors": 0,
+        "generation_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "successes": 0,
+        "successful_latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          }
+        },
+        "timeout_rate": null,
+        "timeouts": 0,
+        "tokens": {
+          "cached_input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "embedding_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "total_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        }
+      },
+      "retrieval_queries_measured": 11
+    },
+    "semantic-static": {
+      "answer": {
+        "answer_coverage": {
+          "among_assessed": 0.8181818181818182,
+          "denominator": 11,
+          "numerator": 9,
+          "unknown": 0,
+          "value": 0.8181818181818182
+        },
+        "answer_coverage_among_successes": {
+          "among_assessed": 1.0,
+          "denominator": 9,
+          "numerator": 9,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "attempts": 12,
+        "citation_correctness": {
+          "among_assessed": 0.4,
+          "denominator": 10,
+          "numerator": 4,
+          "unknown": 0,
+          "value": 0.4
+        },
+        "citation_labels": {
+          "supported": 4,
+          "unsupported": 6
+        },
+        "citation_location_validity": {
+          "among_assessed": 1.0,
+          "denominator": 10,
+          "numerator": 10,
+          "unknown": 0,
+          "value": 1.0
+        },
+        "claim_labels": {
+          "supported": 7,
+          "unsupported": 3
+        },
+        "correct_abstention": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "correct_abstention_among_successes": {
+          "among_assessed": 0.0,
+          "denominator": 1,
+          "numerator": 0,
+          "unknown": 0,
+          "value": 0.0
+        },
+        "errors": 2,
+        "groundedness": {
+          "among_assessed": 0.7,
+          "denominator": 10,
+          "numerator": 7,
+          "unknown": 0,
+          "value": 0.7
+        },
+        "supporting_citation_coverage": {
+          "among_assessed": 0.4,
+          "denominator": 10,
+          "numerator": 4,
+          "unknown": 0,
+          "value": 0.4
+        },
+        "timeouts": 0
+      },
+      "answerable_queries": 11,
+      "execution": {
+        "indexing": {
+          "attempts": 0,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "error_rate": null,
+          "errors": 0,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "successes": 0,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "retrieval_including_reranking": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            },
+            "wall": {
+              "n": 0,
+              "p50": null,
+              "p95": null
+            }
+          },
+          "timeout_rate": null,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "query": {
+          "attempts": 12,
+          "currency": "USD",
+          "embedding_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "error_rate": 0.16666666666666666,
+          "errors": 2,
+          "generation_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          },
+          "latency_ms": {
+            "generation": {
+              "n": 12,
+              "p50": 2763.760642999998,
+              "p95": 4323.610655499998
+            },
+            "retrieval": {
+              "n": 12,
+              "p50": 17.70324250000499,
+              "p95": 18.459384250010658
+            },
+            "retrieval_including_reranking": {
+              "n": 12,
+              "p50": 17.70324250000499,
+              "p95": 18.459384250010658
+            },
+            "total": {
+              "n": 12,
+              "p50": 2781.438163499999,
+              "p95": 4340.746891049998
+            },
+            "wall": {
+              "n": 12,
+              "p50": 2785.241615999993,
+              "p95": 4343.190041949999
+            }
+          },
+          "successes": 10,
+          "successful_latency_ms": {
+            "generation": {
+              "n": 10,
+              "p50": 2624.018451000012,
+              "p95": 4182.9557322
+            },
+            "retrieval": {
+              "n": 10,
+              "p50": 17.862360999998828,
+              "p95": 18.473428750010612
+            },
+            "retrieval_including_reranking": {
+              "n": 10,
+              "p50": 17.862360999998828,
+              "p95": 18.473428750010612
+            },
+            "total": {
+              "n": 10,
+              "p50": 2641.5249504999992,
+              "p95": 4201.915586949998
+            },
+            "wall": {
+              "n": 10,
+              "p50": 2644.2261370000037,
+              "p95": 4206.229568799988
+            }
+          },
+          "timeout_rate": 0.0,
+          "timeouts": 0,
+          "tokens": {
+            "cached_input_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "embedding_tokens": {
+              "known": 0,
+              "known_sum": null,
+              "total": null,
+              "unknown": 12
+            },
+            "input_tokens": {
+              "known": 12,
+              "known_sum": 5890,
+              "total": 5890,
+              "unknown": 0
+            },
+            "output_tokens": {
+              "known": 12,
+              "known_sum": 854,
+              "total": 854,
+              "unknown": 0
+            }
+          },
+          "total_cost": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 12
+          }
+        }
+      },
+      "retrieval": {
+        "mrr_at_k": 0.6363636363636364,
+        "ndcg_at_k": 0.6746302074530857,
+        "precision_at_k": 0.3333333333333333,
+        "recall_at_k": 0.7272727272727273
+      },
+      "retrieval_probes": {
+        "attempts": 2,
+        "currency": "USD",
+        "embedding_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 2
+        },
+        "error_rate": 0.0,
+        "errors": 0,
+        "generation_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 2,
+            "p50": 20.66655299999809,
+            "p95": 21.262157700009254
+          }
+        },
+        "successes": 2,
+        "successful_latency_ms": {
+          "generation": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "retrieval_including_reranking": {
+            "n": 0,
+            "p50": null,
+            "p95": null
+          },
+          "wall": {
+            "n": 2,
+            "p50": 20.66655299999809,
+            "p95": 21.262157700009254
+          }
+        },
+        "timeout_rate": 0.0,
+        "timeouts": 0,
+        "tokens": {
+          "cached_input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "embedding_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 2
+          },
+          "input_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          },
+          "output_tokens": {
+            "known": 0,
+            "known_sum": null,
+            "total": null,
+            "unknown": 0
+          }
+        },
+        "total_cost": {
+          "known": 0,
+          "known_sum": null,
+          "total": null,
+          "unknown": 2
+        }
+      },
+      "retrieval_queries_measured": 11
+    }
+  },
+  "archives": [
+    {
+      "archive": "evidence.json.gz",
+      "sha256": "5145db3dc89f8bbbef42a3604b697e020aa92166a0a1db18a55c125275721e16",
+      "observations_digest": "5c26e59cd52ad27a910836ed32e883209d35fe4e0618d781995aab15915b8aeb",
+      "trial": "cold",
+      "reviewed_run_id": "f408faac-a728-4c65-b0a6-aece83d6ce1f",
+      "raw_run_id": "66261503-5aa7-4f19-b017-29552e58e54d",
+      "code_revision": "9d9f35b35b3f9a64037002a2302f69386281f459"
+    },
+    {
+      "archive": "reproduction.json.gz",
+      "sha256": "38e93a177f58d141a782abc6fb49f9349da762b59e29cb8413ed66ff819ed644",
+      "observations_digest": "3a8dc9720437fe9d55ea6b80930e0942a3b5cebbe9423d9ebc45301a893c7f6d",
+      "trial": "restored",
+      "reviewed_run_id": "413f712f-01db-4e39-a607-99f5df5938e7",
+      "raw_run_id": "6ac7017f-170a-47cd-8785-914a37020c35",
+      "code_revision": "9d9f35b35b3f9a64037002a2302f69386281f459"
+    }
+  ],
+  "benchmark_url": "https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46876245128",
+  "qualification_url": "https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46877357760"
+}

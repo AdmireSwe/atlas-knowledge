@@ -4,6 +4,10 @@ ATLAS Knowledge is an open-source retrieval-augmented generation (RAG) platform 
 
 **Current status — M4 evaluation and benchmarking.** ATLAS can compare retrieval and grounded answers across frozen datasets, embedding models and chunking configurations using its versioned API. An authorized result retains per-query evidence and independent support assessments. [Running evaluations](docs/evaluation/running.md) · [Milestones](specs/roadmap.md)
 
+## Measured retrieval and answer quality
+
+On Field Manual’s 24 held-out documents and 11 answerable questions, MiniLM retrieved every directly relevant document in its top three and scored **0.978 nDCG@3**. Static vectors and their hybrid both scored **0.675**. Full-question keyword search returned no matches, and TinyBERT reranking raised the static hybrid to **0.794**. Only 6 of MiniLM’s 12 generated answers had a citation that supported its claim. A fresh runner reproduced the rankings and answer outcomes for all 72 attempts, including five invalid model outputs. [Benchmark report](benchmarks/results/field-manual-v1/report.md) · [Machine-readable results](benchmarks/results/field-manual-v1/summary.json) · [Reproduction instructions](docs/evaluation/running.md)
+
 ## Run the API and web client
 
 Install Python 3.12, uv 0.13.9, Node.js 24 and npm. From the repository root, start the API in one terminal.

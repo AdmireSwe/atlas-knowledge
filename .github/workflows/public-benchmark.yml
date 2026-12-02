@@ -2,16 +2,7 @@ name: Public evaluation benchmark
 
 on:
   workflow_dispatch:
-  push:
-    branches-ignore: [main]
-    paths:
-      - '.github/workflows/public-benchmark.yml'
-      - 'benchmarks/field-manual-v1/**'
-      - 'scripts/setup-benchmark-models.sh'
-      - 'scripts/public-benchmark.py'
-      - 'scripts/run-public-benchmark.sh'
-      - 'src/atlas_knowledge/evaluation/**'
-      - 'src/atlas_knowledge/infrastructure/embeddings/**'
+  pull_request:
 
 permissions:
   contents: read
@@ -35,12 +26,8 @@ jobs:
           source "$RUNNER_TEMP/atlas-models/models.env"
           trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
           snapshot=benchmarks/results/field-manual-v1/public-index.dump
-          if [[ -f "$snapshot" ]]; then
-            ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/public-evidence" "$snapshot"
-            cp "$snapshot" "$(dirname "$snapshot")/public-index.sha256" "$RUNNER_TEMP/public-evidence/"
-          else
-            ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/public-evidence"
-          fi
+          ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/public-evidence" "$snapshot"
+          cp "$snapshot" "$(dirname "$snapshot")/public-index.sha256" "$RUNNER_TEMP/public-evidence/"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: field-manual-primary
@@ -69,6 +56,11 @@ jobs:
           source "$RUNNER_TEMP/atlas-models/models.env"
           trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
           ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/reproduced-evidence" "$RUNNER_TEMP/original/public-index.dump"
+      - name: Independently verify the measured and repeated evidence
+        run: |
+          python scripts/verify-benchmark.py "$RUNNER_TEMP/original/evidence.json.gz" \
+            --dataset benchmarks/field-manual-v1 \
+            --repeat "$RUNNER_TEMP/reproduced-evidence/evidence.json.gz" --require-identical
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: field-manual-repeat

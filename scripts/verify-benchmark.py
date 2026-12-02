@@ -197,7 +197,9 @@ def observations(
             tokens = rec.get("embedding_tokens")
             space = rec.get("embedding_space")
             has_embedding = row["stage"] == "embedding" and (
-                row.get("reused") is not True or (rec.get("inferred_chunks") or 0) > 0
+                rec["inferred_chunks"] > 0
+                if rec.get("inferred_chunks") is not None
+                else row.get("reused") is not True
             )
         error = row.get("error_code")
         status = row["http_status"]
@@ -402,6 +404,10 @@ def verify_ballots(review: Row, tasks: set[str]) -> None:
 
 def audit(raw: Row, report: Row, dataset: Path) -> None:
     manifest = load(dataset / "manifest.json")
+    if raw.get("environment", {}).get("public_corpus") is not None:
+        protocol = load(dataset / "protocol.json")
+        check("public study identity", raw["environment"]["public_corpus"], manifest["dataset_id"])
+        check("public study split", raw["split"], protocol["split"])
     for filename, checksum in manifest["sha256"].items():
         check(
             "dataset.file", hashlib.sha256((dataset / filename).read_bytes()).hexdigest(), checksum
@@ -562,7 +568,13 @@ def audit(raw: Row, report: Row, dataset: Path) -> None:
     print(f"Verified {len(cells)} query/variant records across {len(methods)} variants.")
 
 
-def compare_runs(first: Row, second: Row) -> None:
+def compare_runs(first: Row, second: Row, *, require_identical: bool = False) -> None:
+    first_id = first.get("reviewed_run_id") or first["run_id"]
+    second_id = second.get("reviewed_run_id") or second["run_id"]
+    if first_id == second_id:
+        raise ValueError("A repeat requires a different original execution ID.")
+    if digest(first["observations"]) == digest(second["observations"]):
+        raise ValueError("The two executions have identical raw observation digests.")
     for key in (
         "dataset_digest",
         "matrix_digest",
@@ -589,6 +601,7 @@ def compare_runs(first: Row, second: Row) -> None:
         generation = (
             row["http_status"],
             row["error_code"],
+            row.get("probe_error_code"),
             answer.get("status"),
             answer.get("claims"),
             answer.get("evidence"),
@@ -610,6 +623,53 @@ def compare_runs(first: Row, second: Row) -> None:
         print(f"Repeat {label}: {len(a) - len(changes)}/{len(a)} identical.")
         if changes:
             print("Differing cells: " + ", ".join(changes))
+    if require_identical and (ranking_changes or answer_changes):
+        raise ValueError(
+            "The published pair differs on retrieved rankings, scores or generated outcomes."
+        )
+
+
+def verify_summary(summary: Row, first: Row, second: Row, files: tuple[Path, Path]) -> None:
+    report = first["report"]
+    review = first["review"]
+    ballots = review["ballots"]
+    expected = {
+        "dataset": first["dataset_id"],
+        "dataset_revision": first["dataset_revision"],
+        "dataset_digest": first["dataset_digest"],
+        "matrix_digest": first["matrix_digest"],
+        "effective_configuration_digest": first["config_digest"],
+        "split": first["split"],
+        "cutoff": report["k"],
+        "attempts": len(first["observations"]),
+        "relevance_review": first["judgment_provenance"],
+        "factual_support_review": {
+            "rubric": ballots[0]["rubric_version"],
+            "reviewers": [b["reviewer_id"] for b in ballots],
+            "adjudicator": (review.get("adjudication") or {}).get("reviewer_id"),
+            "agreement": review["outcome"]["agreement"],
+            "unresolved": len(review["outcome"]["unresolved"]),
+        },
+        "models": first["models"],
+        "environment": first["environment"],
+        "indexing": report["indexing"],
+        "variants": report["variants"],
+        "archives": [
+            {
+                "archive": path.name,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "observations_digest": digest(record["observations"]),
+                "trial": record["environment"]["trial"],
+                "reviewed_run_id": record["run_id"],
+                "raw_run_id": record["reviewed_run_id"],
+                "code_revision": record["environment"]["code_revision"],
+            }
+            for path, record in zip(files, (first, second), strict=True)
+        ],
+    }
+    for key, value in expected.items():
+        check("published summary." + key, summary[key], value)
+    print("Verified published summary, archive hashes and raw observation digests.")
 
 
 if __name__ == "__main__":
@@ -624,10 +684,26 @@ if __name__ == "__main__":
         type=Path,
         help="Also audit and compare a second execution on the restored public index",
     )
+    parser.add_argument(
+        "--require-identical",
+        action="store_true",
+        help="Require identical rankings, scores, statuses, claims and citations",
+    )
+    parser.add_argument(
+        "--summary",
+        type=Path,
+        help="Verify the published JSON summary against both reviewed archives",
+    )
     args = parser.parse_args()
+    if args.summary and not args.repeat:
+        parser.error("--summary requires --repeat")
+    if args.require_identical and not args.repeat:
+        parser.error("--require-identical requires --repeat")
     record = load(args.raw)
     audit(record, load(args.report) if args.report else record["report"], args.dataset)
     if args.repeat:
         repeat = load(args.repeat)
         audit(repeat, repeat["report"], args.dataset)
-        compare_runs(record, repeat)
+        compare_runs(record, repeat, require_identical=args.require_identical)
+        if args.summary:
+            verify_summary(load(args.summary), record, repeat, (args.raw, args.repeat))

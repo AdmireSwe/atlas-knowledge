@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "study": "Post-study development-only lexical query formulation diagnostic",
+  "provenance": {
+    "code_commit": "c57ab16f66734fdb52db0df1317531bd91e9c5f1",
+    "dataset": "field-manual",
+    "revision": 1,
+    "dataset_digest": "b3f309c09efc2ce6f301af3a67c026a9078422c489c1b728d997134b15ad6a85",
+    "file_sha256": {
+      "manifest.json": "318f92431803474f7fd7b598be3f8087655e32b3f4b3ac78f4d3a53b525d6eaf",
+      "corpus.json": "53447d3f4bc18c52f4d2ef12b44ab9f9a6d4e8df6a40dad5c410e28144ba809c",
+      "queries.json": "a726701c924a724cc9f3d0e6601d4a028002c73fcb342d4d4b28dc0014885503",
+      "matrix.json": "59aaeeaa5c812a1ad81776ba6b9887f27d94449535116945f222d6b2d5eb87b0"
+    }
+  },
+  "method": {
+    "population": "Every exact_keyword question in development, indexed against all 12 development texts. Inputs were selected without consulting held-out judgments.",
+    "paired_inputs": "Submit each frozen question verbatim, then submit only the visibly capitalized identifier or item name copied verbatim from that question. Terms were fixed before retrieving.",
+    "endpoint": "POST /api/v1/workspaces/{workspace_id}/search",
+    "indexing": "PUT frozen UTF-8 document text as text/plain with expected_revision=0 to a new collection in a freshly migrated database. Verify revision 1 and source SHA-256 for each ingestion.",
+    "ranking": "Sort chunks using the API. Report every returned chunk through depth 8 and distinct documents in first-occurrence order. A null relevant-document rank means absent through depth 8. The frozen report cutoff is 3 distinct documents.",
+    "query_plan": "Each tsquery is the literal output of PostgreSQL plainto_tsquery(pg_catalog.simple, input) measured beside the live API call.",
+    "interpretation": "Descriptive paired inputs only. No retriever tuning or change to the primary benchmark."
+  },
+  "inputs": {
+    "split": "development",
+    "kind": "exact_keyword",
+    "document_ids": [
+      "d-banner-box",
+      "d-banner-rail",
+      "d-clock-chimes",
+      "d-clock-master",
+      "d-map-key",
+      "d-map-rack",
+      "d-potter-loan",
+      "d-potter-woad",
+      "d-print-orders",
+      "d-print-proof",
+      "d-seats-balcony",
+      "d-seats-floor"
+    ],
+    "chunking": {
+      "alias": "fixed400",
+      "strategy": "fixed",
+      "size": 400,
+      "overlap": 40
+    },
+    "search_settings": {
+      "strategy": "lexical",
+      "collections": [
+        "eval-fixed400-dfbee895727aef8a7367"
+      ],
+      "limit": 8,
+      "lexical_depth": 8,
+      "semantic_depth": 8,
+      "rrf_k": 60
+    },
+    "report_k": 3,
+    "scoring": {
+      "configuration": "pg_catalog.simple",
+      "query_parser": "plainto_tsquery",
+      "ranker": "ts_rank_cd"
+    }
+  },
+  "runtime": {
+    "run_started_utc": "2026-12-02T12:15:44.388092+00:00",
+    "python": "3.12.14",
+    "fastapi": "0.165.0",
+    "uvicorn": "0.55.0",
+    "platform": "Linux x86_64",
+    "postgresql": "17.10 (Debian 17.10-1.pgdg12+1)",
+    "pgvector": "0.8.2"
+  },
+  "queries": [
+    {
+      "question_id": "d01",
+      "relevant_document_grades": {
+        "d-banner-rail": 2
+      },
+      "pairs": [
+        {
+          "form": "original",
+          "input": "What gap does the AZ-14 pennant require beside the courtyard wall?",
+          "tsquery": "'what' & 'gap' & 'does' & 'the' & 'az' & '-14' & 'pennant' & 'require' & 'beside' & 'the' & 'courtyard' & 'wall'",
+          "http_status": 200,
+          "http_wall_ms": 22.32,
+          "document_order": [],
+          "relevant_document_ranks": {
+            "d-banner-rail": null
+          },
+          "hits": []
+        },
+        {
+          "form": "literal",
+          "input": "AZ-14",
+          "tsquery": "'az' & '-14'",
+          "http_status": 200,
+          "http_wall_ms": 19.31,
+          "document_order": [
+            "d-banner-rail"
+          ],
+          "relevant_document_ranks": {
+            "d-banner-rail": 1
+          },
+          "hits": [
+            {
+              "rank": 1,
+              "source_key": "d-banner-rail",
+              "chunk_ordinal": 0,
+              "score": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "d03",
+      "relevant_document_grades": {
+        "d-potter-woad": 2
+      },
+      "pairs": [
+        {
+          "form": "original",
+          "input": "Which drawer holds the fired Woad tile?",
+          "tsquery": "'which' & 'drawer' & 'holds' & 'the' & 'fired' & 'woad' & 'tile'",
+          "http_status": 200,
+          "http_wall_ms": 25.1,
+          "document_order": [],
+          "relevant_document_ranks": {
+            "d-potter-woad": null
+          },
+          "hits": []
+        },
+        {
+          "form": "literal",
+          "input": "Woad",
+          "tsquery": "'woad'",
+          "http_status": 200,
+          "http_wall_ms": 17.62,
+          "document_order": [
+            "d-potter-woad"
+          ],
+          "relevant_document_ranks": {
+            "d-potter-woad": 1
+          },
+          "hits": [
+            {
+              "rank": 1,
+              "source_key": "d-potter-woad",
+              "chunk_ordinal": 0,
+              "score": 0.1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

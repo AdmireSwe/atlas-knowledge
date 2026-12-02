@@ -2,32 +2,39 @@
 
 Run the commands below from the repository root using Bash. The public study uses the Field Manual corpus. The operator CLI also accepts private datasets and stores their evidence in the operator’s PostgreSQL database. [Evaluation methodology](methodology.md)
 
-## Reproduce the public study
+## Verify the published results offline
 
-Use Linux x86-64 with AVX2, Python 3.12, uv and Docker with the Compose plugin. Model provisioning needs network access and disk space for the pinned model files. Use the same repository revision as the run you want to reproduce. The hosted workflow runs the primary and repeat trials on separate Ubuntu runners. [Public benchmark workflow](../../.github/workflows/public-benchmark.yml)
+From a checkout containing the published results, run the standard-library verifier with Python 3.12. It audits both archives against the frozen corpus, judgments and matrix, recomputes per-query and aggregate metrics, and compares ordered rankings, answers and citations across the two executions. The required Python CI job verifies the published summary and enforces exact agreement of the trials’ ranking and answer records. [Primary evidence](../../benchmarks/results/field-manual-v1/evidence.json.gz) · [Independent reproduction evidence](../../benchmarks/results/field-manual-v1/reproduction.json.gz)
 
 ```bash
+dataset=benchmarks/field-manual-v1
+release=benchmarks/results/field-manual-v1
+(cd "$release" && sha256sum --strict --check public-index.sha256)
+python scripts/verify-benchmark.py "$release/evidence.json.gz" \
+    --dataset "$dataset" --repeat "$release/reproduction.json.gz" \
+    --require-identical --summary "$release/summary.json"
+```
+
+The released PostgreSQL index snapshot has SHA-256 `c22f86a5de6f5b892486887f758dbf7afd49e0e33e24871922d3957c4fce2e27`. It preserves the public document, version and representation IDs used to resolve score ties. [Index snapshot](../../benchmarks/results/field-manual-v1/public-index.dump) · [Checksum](../../benchmarks/results/field-manual-v1/public-index.sha256)
+
+## Rerun the held-out study with the models
+
+Use Linux x86-64 with AVX2, Python 3.12, uv and Docker with the Compose plugin. Provisioning needs network access and disk space for the pinned spaCy, MiniLM, TinyBERT and Qwen models. The published trials ran on separate Ubuntu runners at revision `9d9f35b`. The two reviewed records retain the original observations and attach the independent assessments computed at `c57ab16`. The workflow exposes the original measurements as `field-manual-primary` and `field-manual-repeat`. [Published held-out trials](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46876245128) · [Subsequent metered trials](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46877357760) · [Workflow history](https://github.com/AdmireSwe/atlas-knowledge/actions/workflows/public-benchmark.yml) · [Workflow definition](../../.github/workflows/public-benchmark.yml)
+
+```bash
+release=$(realpath benchmarks/results/field-manual-v1)
 study_dir=$(mktemp -d)
-./scripts/setup-benchmark-models.sh "$study_dir/models"
+git worktree add --detach "$study_dir/measured" 9d9f35b35b3f9a64037002a2302f69386281f459
+"$study_dir/measured/scripts/setup-benchmark-models.sh" "$study_dir/models"
 source "$study_dir/models/models.env"
 trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
 
-./scripts/run-public-benchmark.sh "$study_dir/primary"
-python scripts/verify-benchmark.py "$study_dir/primary/evidence.json.gz" \
-    --dataset benchmarks/field-manual-v1
+"$study_dir/measured/scripts/run-public-benchmark.sh" "$study_dir/repeat" "$release/public-index.dump"
+python scripts/verify-benchmark.py "$release/evidence.json.gz" \
+    --dataset benchmarks/field-manual-v1 --repeat "$study_dir/repeat/evidence.json.gz"
 ```
 
-The first command provisions spaCy static vectors, a MiniLM sentence encoder, the TinyBERT reranker and a local Qwen generator. The benchmark script creates its own access policy and fresh PostgreSQL volume, indexes the frozen held-out sources, and invokes the production answers endpoint for each query and variant. It saves results in the empty output directory, then removes the volume.
-
-The cold trial produces `public-index.dump`, a PostgreSQL snapshot of the public documents and index. Repeat from this snapshot to preserve immutable publication and chunk identities used to break score ties. The repeat executes retrieval, reranking and generation again. Its indexing measurements include reuse. Use only a snapshot from this public study.
-
-```bash
-./scripts/run-public-benchmark.sh "$study_dir/repeat" "$study_dir/primary/public-index.dump"
-python scripts/verify-benchmark.py "$study_dir/repeat/evidence.json.gz" \
-    --dataset benchmarks/field-manual-v1
-```
-
-Each output directory contains `evidence.json.gz` with run configuration, versions, publications, raw observations and a report. The standalone verifier recomputes metrics from these observations. The `blind.json` packet contains claims, quotes and passages for independent support judgments. The public workflow names the two artifacts `field-manual-primary` and `field-manual-repeat`.
+Each execution provisions a fresh PostgreSQL volume and source-scoped credential, runs the production answers endpoint for every query and variant, and saves raw evidence, the report and a blinded support-review packet. Restoring the snapshot allows existing indexes to be reused. To measure cold indexing on a new publication set, run `"$study_dir/measured/scripts/run-public-benchmark.sh" "$study_dir/cold"`. That run writes its own snapshot and checksum alongside its evidence.
 
 The frozen dataset digest is `b3f309c09efc2ce6f301af3a67c026a9078422c489c1b728d997134b15ad6a85`. The held-out split has 24 documents and 12 queries. Six variants yield 72 scheduled query observations per trial. Each trial runs at concurrency one with zero warm-up queries. The matrix fixes K at 3 and specifies the two embedding profiles, chunkers and candidate limits. [Dataset provenance and review](../../benchmarks/field-manual-v1/README.md) · [Frozen matrix](../../benchmarks/field-manual-v1/matrix.json) · [Study protocol](../../benchmarks/field-manual-v1/protocol.json)
 
