@@ -48,7 +48,12 @@ def _validate_card(card: Row) -> None:
 
 
 def _pricing(card: Row | None, model: Row | None) -> Row:
-    return next((r for r in card["rates"] if r["model"] == model), {}) if card else {}
+    if not card or not model:
+        return {}
+    # EmbeddingSpace also reports dimensions and its index fingerprint. Only the pinned
+    # provider endpoint, model and revision determine the applicable billing identity.
+    identity = {key: model.get(key) for key in ("provider", "model", "revision")}
+    return next((r for r in card["rates"] if r["model"] == identity), {})
 
 
 def _tokens(n: object) -> int | None:

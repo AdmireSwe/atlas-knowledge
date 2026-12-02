@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from atlas_knowledge.domain.retrieval import Candidate, RankedHit
+from atlas_knowledge.domain.retrieval import Candidate, EmbeddingSpace, RankedHit
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +54,8 @@ class FailureTrace:
     model: ModelIdentity | None
     latency_ms: dict[str, float]
     usage: Usage
+    embedding_space: EmbeddingSpace | None = None
+    embedding_tokens: int | None = None
 
 
 class InferenceError(Exception):

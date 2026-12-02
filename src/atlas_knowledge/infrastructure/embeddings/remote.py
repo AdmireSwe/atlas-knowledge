@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, cast
 
+from atlas_knowledge.application.embeddings import input_token_count
 from atlas_knowledge.application.retrieval import EmbeddingUnavailable
 from atlas_knowledge.domain.retrieval import EmbeddingBatch, EmbeddingSpace, Vector
 from atlas_knowledge.infrastructure.provider_http import (
@@ -61,6 +62,7 @@ class RemoteEmbeddings:
             if data.get("model") != self.space.model:
                 raise EmbeddingUnavailable("Ollama returned a different model.")
             rows = data.get("embeddings")
+            tokens = input_token_count(data.get("prompt_eval_count"))
             self._check_ollama_digest(deadline)
         else:
             # This deployment ID must be pinned by the operator to immutable weights.
@@ -81,6 +83,10 @@ class RemoteEmbeddings:
                     raise EmbeddingUnavailable("Embedding service returned invalid input indices.")
                 by_index[index] = item.get("embedding")
             rows = [by_index[i] for i in range(len(texts))]
+            usage = data.get("usage")
+            if usage is not None and not isinstance(usage, dict):
+                raise EmbeddingUnavailable("Embedding service returned an invalid usage record.")
+            tokens = input_token_count(usage.get("prompt_tokens") if usage is not None else None)
         if not isinstance(rows, list) or len(rows) != len(texts):
             raise EmbeddingUnavailable("Embedding service returned an unexpected batch size.")
         vectors = []
@@ -89,4 +95,4 @@ class RemoteEmbeddings:
                 raise EmbeddingUnavailable("Embedding service returned invalid vector dimensions.")
             # Components are validated and converted to float32 at the shared application boundary.
             vectors.append(cast(Vector, tuple(row)))
-        return EmbeddingBatch(self.space, tuple(vectors))
+        return EmbeddingBatch(self.space, tuple(vectors), tokens)

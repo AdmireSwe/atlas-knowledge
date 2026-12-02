@@ -100,6 +100,8 @@ class BuildResponse(BaseModel):
     embedding_space: SpaceResponse
     chunk_count: int
     reused: bool
+    embedding_tokens: int | None = Field(default=None, ge=0, strict=True)
+    inferred_chunks: int | None = Field(default=None, ge=0, strict=True)
 
 
 class ChunkLocator(BaseModel):
@@ -174,6 +176,7 @@ class SearchResponse(BaseModel):
     configuration: SearchConfiguration
     inputs: RankedInputs
     hits: list[SearchHit]
+    embedding_tokens: int | None = Field(default=None, ge=0, strict=True)
 
 
 def scoring_methods(strategy: Strategy) -> dict[str, dict[str, str]]:
@@ -237,6 +240,7 @@ def encode_search(result: SearchResult, query: str, alias: str | None) -> Search
         configuration=config,
         inputs=RankedInputs(lexical=ranked(result.lexical), semantic=ranked(result.semantic)),
         hits=hits,
+        embedding_tokens=result.embedding_tokens,
     )
 
 
@@ -409,4 +413,6 @@ def index_embeddings(
         embedding_space=SpaceResponse.model_validate(result.space),
         chunk_count=result.chunk_count,
         reused=result.reused,
+        embedding_tokens=result.embedding_tokens,
+        inferred_chunks=result.inferred_chunks,
     )

@@ -175,24 +175,65 @@ def section_span(raw: Row, hit: Row) -> str:
     return text[hit["start"] : hit["end"]]
 
 
-def observations(rows: list[Row], *, indexing: bool = False) -> list[Row]:
+def observations(
+    rows: list[Row],
+    *,
+    indexing: bool = False,
+    embedding_model: Row | None = None,
+    probe: bool = False,
+) -> list[Row]:
     results = []
     for row in rows:
         rec = row.get("response") or row.get("failure_trace") or {}
         times = {row["stage"]: row["wall_ms"]} if indexing else rec.get("latency_ms", {})
+        space = embedding_model
+        tokens = (
+            (rec.get("retrieval") or {}).get("embedding_tokens")
+            if row.get("response") is not None
+            else rec.get("embedding_tokens")
+        )
+        has_embedding = False
+        if indexing:
+            tokens = rec.get("embedding_tokens")
+            space = rec.get("embedding_space")
+            has_embedding = row["stage"] == "embedding" and (
+                row.get("reused") is not True or (rec.get("inferred_chunks") or 0) > 0
+            )
+        error = row.get("error_code")
+        status = row["http_status"]
+        wall = row["wall_ms"]
+        generated = (
+            "generation" in times
+            or rec.get("stage") == "generation"
+            or (not indexing and status is None)
+        )
+        if probe:
+            if row.get("probe_wall_ms") is None:
+                continue
+            error = row["probe_error_code"]
+            status = (
+                504 if error in ("client_timeout", "inference_timeout") else (500 if error else 200)
+            )
+            wall = row["probe_wall_ms"]
+            rec = (row.get("retrieval_probe") or {}).get("retrieval", {})
+            tokens = rec.get("embedding_tokens")
+            times = {}
+            generated = False
         results.append(
             {
-                "http_status": row["http_status"],
-                "error_code": row.get("error_code"),
-                "wall_ms": row["wall_ms"],
+                "http_status": status,
+                "error_code": error,
+                "wall_ms": wall,
                 "latency_ms": times,
                 "usage": rec.get("usage") or {},
                 "model": rec.get("configuration", {}).get("generator")
                 or (rec.get("model") if rec.get("stage") == "generation" else None),
-                "generated": "generation" in times or rec.get("stage") == "generation",
-                "embedded": indexing
-                and row["stage"] == "embedding"
-                and row.get("reused") is not True,
+                "generated": generated,
+                "embedded": has_embedding,
+                "embedding_tokens": tokens,
+                "embedding_model": {key: space[key] for key in ("provider", "model", "revision")}
+                if space
+                else None,
             }
         )
     return results
@@ -219,22 +260,30 @@ def billing(row: Row, card: Row | None, *, embedded: bool) -> tuple[Row, Row]:
             discount = Decimal(rate["input"]) - Decimal(cache_price)
             if cached is not None or not discount:
                 generated = (full - (cached or 0) * discount) / 1_000_000
-    # The current M1/M2 API reports no embedding token usage; a tokenizer hint is not a meter.
-    usage["embedding_tokens"] = None
+    usage["embedding_tokens"] = row["embedding_tokens"]
+    rate = next(
+        (r for r in (card or {}).get("rates", []) if r["model"] == row["embedding_model"]), {}
+    )
+    vector_fee = None
+    if row["embedding_tokens"] is not None and rate.get("embedding") is not None:
+        vector_fee = Decimal(rate["embedding"]) * row["embedding_tokens"] / 1_000_000
     detail = {
         "tokens": usage,
         "currency": (card or {}).get("currency"),
         "generation_cost": generated,
-        "embedding_cost": None,
+        "embedding_cost": vector_fee,
     }
     applicable = {}
+    costs = []
     if row["generated"]:
         applicable.update({k: v for k, v in usage.items() if k != "embedding_tokens"})
         applicable["generation_cost"] = generated
+        costs.append(generated)
     if embedded:
-        applicable.update(embedding_cost=None, embedding_tokens=None)
-    if embedded or row["generated"]:
-        applicable["total_cost"] = None if embedded else generated
+        applicable.update(embedding_cost=vector_fee, embedding_tokens=row["embedding_tokens"])
+        costs.append(vector_fee)
+    if costs:
+        applicable["total_cost"] = None if None in costs else sum(c for c in costs if c is not None)
     return detail, applicable
 
 
@@ -317,6 +366,40 @@ def verify_times(name: str, rows: list[Row], reported: Row) -> None:
         )
 
 
+def verify_ballots(review: Row, tasks: set[str]) -> None:
+    ballots = review.get("ballots")
+    if ballots is None:
+        return
+    check("reviewers.count", len(ballots), 2)
+    check("reviewers.distinct", len({b["reviewer_id"] for b in ballots}), 2)
+    left, right = (b["labels"] for b in ballots)
+    third = (review.get("adjudication") or {}).get("labels", {})
+    totals = {
+        "paired_claims": 0,
+        "matched_claims": 0,
+        "paired_citations": 0,
+        "matched_citations": 0,
+    }
+    labels = {}
+    for task in tasks:
+        if task not in left or task not in right:
+            continue
+        a, b = left[task], right[task]
+        same = a["claim"] == b["claim"]
+        totals["paired_claims"] += 1
+        totals["matched_claims"] += int(same)
+        pairs = list(zip(a["citations"], b["citations"], strict=True))
+        totals["paired_citations"] += len(pairs)
+        totals["matched_citations"] += sum(x == y for x, y in pairs)
+        if same and all(x == y for x, y in pairs):
+            labels[task] = {**a, "resolution": "agreement"}
+        elif task in third:
+            labels[task] = {**third[task], "resolution": "adjudicated"}
+    check("review agreement", review["outcome"]["agreement"], totals)
+    check("review resolved", review["outcome"]["labels"], labels)
+    check("review unresolved", review["outcome"]["unresolved"], sorted(tasks - labels.keys()))
+
+
 def audit(raw: Row, report: Row, dataset: Path) -> None:
     manifest = load(dataset / "manifest.json")
     for filename, checksum in manifest["sha256"].items():
@@ -324,6 +407,15 @@ def audit(raw: Row, report: Row, dataset: Path) -> None:
             "dataset.file", hashlib.sha256((dataset / filename).read_bytes()).hexdigest(), checksum
         )
     check("dataset.digest", raw["dataset_digest"], digest(manifest))
+    check("matrix.raw", raw["matrix_digest"], digest(raw["matrix"]))
+    if (dataset / "matrix.json").exists():
+        matrix = load(dataset / "matrix.json")
+        for v in matrix["variants"]:
+            v.setdefault("embedding", None)
+            v.setdefault("reranker", None)
+        check("frozen.matrix", raw["matrix"], matrix)
+    check("config.raw", raw["config_digest"], digest(raw["effective_configuration"]))
+    check("report.configuration", report["config_digest"], raw["config_digest"])
     check("report.observations", report["observations_digest"], digest(raw["observations"]))
     check("report.matrix", report["matrix_digest"], digest(raw["matrix"]))
     labels = raw.get("review", {}).get("outcome", {}).get("labels", {})
@@ -363,6 +455,10 @@ def audit(raw: Row, report: Row, dataset: Path) -> None:
         sum(r.get("reused") is True for r in raw["indexing"]),
     )
     embeds = {v["name"]: v.get("embedding") is not None for v in raw["matrix"]["variants"]}
+    model_space = {
+        v["name"]: raw["models"]["embeddings"].get(v.get("embedding"))
+        for v in raw["matrix"]["variants"]
+    }
     methods = {v["name"]: v["method"] for v in raw["matrix"]["variants"]}
     cells = {(v, q) for v in methods for q in questions}
     check(
@@ -389,9 +485,15 @@ def audit(raw: Row, report: Row, dataset: Path) -> None:
             check("judgment coverage", set(q["judgments"]), eligible)
             cell = results[(variant, qid)]
             check("per-question labels", cell["judgments"], q["judgments"])
-            attempts = observations([row])
+            attempts = observations([row], embedding_model=model_space[variant])
             details, _ = billing(attempts[0], card, embedded=embeds[variant])
             check("per-question usage/price", cell["query_accounting"], details)
+            probes = observations([row], probe=True, embedding_model=model_space[variant])
+            if "probe_accounting" in cell:
+                probe_bill = (
+                    billing(probes[0], card, embedded=embeds[variant])[0] if probes else None
+                )
+                check("per-question diagnostic usage/price", cell["probe_accounting"], probe_bill)
             usable = 2 in q["judgments"].values()
             response = row["response"] if row["http_status"] == 200 else None
             ranked = response or row.get("retrieval_probe")
@@ -442,11 +544,21 @@ def audit(raw: Row, report: Row, dataset: Path) -> None:
             check("support." + key, stat["answer"][key], ratio(answers[key]))
         verify_execution(
             variant,
-            observations(rows),
+            observations(rows, embedding_model=model_space[variant]),
             stat["execution"]["query"],
             card,
             embeds_queries=embeds[variant],
         )
+        if "retrieval_probes" in stat:
+            verify_execution(
+                variant + ".probes",
+                observations(rows, probe=True, embedding_model=model_space[variant]),
+                stat["retrieval_probes"],
+                card,
+                embeds_queries=embeds[variant],
+            )
+    tasks = {a["task_id"] for cell in results.values() for a in cell["assessments"]}
+    verify_ballots(raw.get("review", {}), tasks)
     print(f"Verified {len(cells)} query/variant records across {len(methods)} variants.")
 
 

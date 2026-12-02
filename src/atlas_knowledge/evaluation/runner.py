@@ -295,7 +295,21 @@ def _failure_trace(
         and all(v is None or type(v) is int and v >= 0 for v in usage.values()),
         "Invalid token counts on an inference failure.",
     )
-    return {"stage": stage, "model": model, "latency_ms": timings, "usage": usage}
+    space = trace.get("embedding_space")
+    tokens = trace.get("embedding_tokens")
+    require(
+        space == models["embeddings"].get(variant.embedding)
+        and (tokens is None or (type(tokens) is int and tokens >= 0 and space is not None)),
+        "Invalid embedding identity or input tokens in the failure trace.",
+    )
+    return {
+        "stage": stage,
+        "model": model,
+        "latency_ms": timings,
+        "usage": usage,
+        "embedding_space": space,
+        "embedding_tokens": tokens,
+    }
 
 
 def _observation(
@@ -498,6 +512,17 @@ def run_matrix(
                     and build["embedding_profile"] == embedding,
                     "Derived embedding index differs from its frozen representation or space.",
                 )
+                require(
+                    build["inferred_chunks"] is not None
+                    and build["inferred_chunks"] <= build["chunk_count"]
+                    and (
+                        build["inferred_chunks"] > 0
+                        or build["reused"]
+                        and build["embedding_tokens"] == 0
+                    ),
+                    "Embedding build inference counts do not match its stored result.",
+                )
+            tokens = build["embedding_tokens"] if build else None
             indexing.append(
                 {
                     "stage": "embedding",
@@ -510,7 +535,8 @@ def run_matrix(
                     "error_code": call.error,
                     "response": build,
                     "reused": build["reused"] if build else None,
-                    "usage": None,
+                    "embedding_tokens": tokens,
+                    "usage": {"input_tokens": tokens} if tokens is not None else None,
                     "estimated_cost": None,
                 }
             )

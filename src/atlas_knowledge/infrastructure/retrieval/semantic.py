@@ -11,7 +11,7 @@ import psycopg
 from psycopg import Connection, sql
 from psycopg.rows import TupleRow
 
-from atlas_knowledge.application.embeddings import normalized_vector, validated_embed
+from atlas_knowledge.application.embeddings import normalized_vector, validated_embedding_batch
 from atlas_knowledge.application.indexing import (
     DocumentLimitExceeded,
     DocumentNotFound,
@@ -47,6 +47,8 @@ class IndexBuild:
     space: EmbeddingSpace
     chunk_count: int
     reused: bool
+    embedding_tokens: int | None
+    inferred_chunks: int
 
 
 def _active_representation(
@@ -98,16 +100,23 @@ def _embed_missing(
     space: EmbeddingSpace,
     record: struct.Struct,
     check_access: Callable[[], None],
-) -> None:
+) -> int | None:
+    total_tokens: int | None = 0
     for start in range(0, len(missing), _DOCUMENT_BATCH):
         batch = missing[start : start + _DOCUMENT_BATCH]
         if provider.space != space:
             raise EmbeddingUnavailable("Provider identity changed during the index build.")
         check_access()
-        vectors = validated_embed(provider, [text for _, text in batch], purpose="document")
+        result = validated_embedding_batch(
+            provider, [text for _, text in batch], purpose="document"
+        )
+        if total_tokens is not None:
+            total_tokens = (
+                None if result.input_tokens is None else total_tokens + result.input_tokens
+            )
         if provider.space != space:
             raise EmbeddingUnavailable("Provider identity changed during the index build.")
-        for (ordinal, _), vector in zip(batch, vectors, strict=True):
+        for (ordinal, _), vector in zip(batch, result.vectors, strict=True):
             try:
                 output.write(record.pack(ordinal, *vector))
             except OSError as error:
@@ -116,6 +125,7 @@ def _embed_missing(
         output.seek(0)
     except OSError as error:
         raise StorageUnavailable("Unable to read staged document embeddings.") from error
+    return total_tokens
 
 
 def _pending_vectors(
@@ -147,7 +157,7 @@ def build_index(
             count, missing = _input_chunks(conn, rep, space)
             if not missing:
                 check_access()
-                return IndexBuild(expected_revision, rep, space, count, True)
+                return IndexBuild(expected_revision, rep, space, count, True, 0, 0)
 
         # A document can have thousands of high-dimensional vectors. Keep at most one
         # provider batch in memory and leave no partial database state on provider failure.
@@ -159,7 +169,7 @@ def build_index(
         except OSError as error:
             raise StorageUnavailable("Unable to create the vector staging file.") from error
         with spool as staging:
-            _embed_missing(staging, missing, provider, space, record, check_access)
+            tokens = _embed_missing(staging, missing, provider, space, record, check_access)
             check_access()
             with transaction(dsn) as conn:
                 if _active_representation(conn, scope, source_key, expected_revision) != rep:
@@ -181,7 +191,9 @@ def build_index(
                     )
                     reused = cur.rowcount == 0
                 check_access()
-                return IndexBuild(expected_revision, rep, space, count, reused)
+                return IndexBuild(
+                    expected_revision, rep, space, count, reused, tokens, len(missing)
+                )
     except psycopg.Error as error:
         raise StorageUnavailable("The embedding index could not be built.") from error
 

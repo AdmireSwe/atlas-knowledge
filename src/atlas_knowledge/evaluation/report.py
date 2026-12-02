@@ -49,11 +49,20 @@ def _status(row: Object) -> str:
     return "error"
 
 
+def _model_identity(space: Object | None) -> Object | None:
+    if space is None:
+        return None
+    return {key: space[key] for key in ("provider", "model", "revision")}
+
+
 def _index_costs(raw: Object, card: Object | None) -> Object:
     attempts = []
     reused = 0
     for row in raw["indexing"]:
         cached = row.get("reused") is True
+        build = row.get("response") or {}
+        inferred = build.get("inferred_chunks")
+        inference_ran = inferred > 0 if inferred is not None else not cached
         reused += int(cached)
         attempts.append(
             {
@@ -62,9 +71,11 @@ def _index_costs(raw: Object, card: Object | None) -> Object:
                 "wall_ms": row["wall_ms"],
                 "latency_ms": {row["stage"]: row["wall_ms"]},
                 "generation_applicable": False,
-                "embedding_applicable": row["stage"] == "embedding" and not cached,
-                "embedding_model": (row.get("response") or {}).get("embedding_space"),
-                "embedding_tokens": None,
+                "embedding_applicable": row["stage"] == "embedding" and inference_ran,
+                "embedding_model": _model_identity(
+                    (row.get("response") or {}).get("embedding_space")
+                ),
+                "embedding_tokens": (row.get("response") or {}).get("embedding_tokens"),
                 "usage": row.get("usage"),
             }
         )
@@ -84,6 +95,7 @@ def build_report(
         by_metric: dict[str, list[float]] = defaultdict(list)
         measured = 0
         attempts = []
+        probes = []
         answers = []
         for query_id, question in queries.items():
             row = cells[(variant.name, query_id)]
@@ -119,12 +131,44 @@ def build_report(
                     "usage": trace.get("usage"),
                     "model": answer.get("configuration", {}).get("generator")
                     or (trace.get("model") if trace.get("stage") == "generation" else None),
-                    "embedding_tokens": None,
+                    "embedding_tokens": (
+                        answer.get("retrieval", {}).get("embedding_tokens")
+                        if success
+                        else trace.get("embedding_tokens")
+                    ),
+                    "embedding_model": _model_identity(
+                        raw.get("models", {}).get("embeddings", {}).get(variant.embedding)
+                    ),
                     "generation_applicable": "generation" in trace.get("latency_ms", {})
-                    or (not success and trace.get("stage") == "generation"),
+                    or (
+                        not success
+                        and (trace.get("stage") == "generation" or row["http_status"] is None)
+                    ),
                     "embedding_applicable": variant.embedding is not None,
                 }
             )
+            probe_accounting = None
+            if row.get("probe_wall_ms") is not None:
+                probe_result = (row.get("retrieval_probe") or {}).get("retrieval", {})
+                probe_error = row.get("probe_error_code")
+                probe = {
+                    "phase": "query",
+                    "status": "ok"
+                    if not probe_error
+                    else (
+                        "timeout"
+                        if probe_error in ("client_timeout", "inference_timeout")
+                        else "error"
+                    ),
+                    "wall_ms": row["probe_wall_ms"],
+                    "latency_ms": {},
+                    "generation_applicable": False,
+                    "embedding_applicable": variant.embedding is not None,
+                    "embedding_tokens": probe_result.get("embedding_tokens"),
+                    "embedding_model": attempts[-1]["embedding_model"],
+                }
+                probes.append(probe)
+                probe_accounting = account_usage(probe, rate_card)
             per_query.append(
                 {
                     "variant": variant.name,
@@ -140,6 +184,7 @@ def build_report(
                     "retrieval": scores,
                     "answer_status": assessment["status"],
                     "query_accounting": account_usage(attempts[-1], rate_card),
+                    "probe_accounting": probe_accounting,
                     "wall_ms": row["wall_ms"],
                     "latency_ms": trace.get("latency_ms", {}),
                     "retrieval_source": "answer"
@@ -162,6 +207,7 @@ def build_report(
             "retrieval_queries_measured": measured,
             "answer": answer_metrics(answers, labels),
             "execution": summarize_execution(attempts, rate_card),
+            "retrieval_probes": summarize_execution(probes, rate_card)["query"],
         }
     return {
         "schema_version": 1,

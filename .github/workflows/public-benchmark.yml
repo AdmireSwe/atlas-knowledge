@@ -34,7 +34,13 @@ jobs:
           ./scripts/setup-benchmark-models.sh "$RUNNER_TEMP/atlas-models"
           source "$RUNNER_TEMP/atlas-models/models.env"
           trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
-          ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/public-evidence"
+          snapshot=benchmarks/results/field-manual-v1/public-index.dump
+          if [[ -f "$snapshot" ]]; then
+            ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/public-evidence" "$snapshot"
+            cp "$snapshot" "$(dirname "$snapshot")/public-index.sha256" "$RUNNER_TEMP/public-evidence/"
+          else
+            ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/public-evidence"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: field-manual-primary

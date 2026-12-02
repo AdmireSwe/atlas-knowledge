@@ -104,6 +104,10 @@ def checked_result(
     )
     space = models["embeddings"].get(variant.embedding)
     require(config["embedding_space"] == space, "The embedding space changed during evaluation.")
+    require(
+        space is not None or retrieval["embedding_tokens"] is None,
+        "An embedding token count is missing its model identity.",
+    )
     hits = retrieval["hits"]
     lexical, semantic = retrieval["inputs"]["lexical"], retrieval["inputs"]["semantic"]
     total_chunks = sum(len(doc["chunks"]) for doc in publications.values())

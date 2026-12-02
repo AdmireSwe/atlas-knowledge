@@ -6,7 +6,7 @@ import json
 import os
 import secrets
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -241,6 +241,57 @@ def test_timeout_preserves_independent_rankings_and_redacts_messages(study: Stud
         assert row["response"] is None and row["failure_trace"]["stage"] == "generation"
         assert row["retrieval_probe"]["retrieval"]["hits"] and row["probe_wall_ms"] > 0
         assert bool(row["retrieval_probe"]["reranked"]) == (row["variant"] == "rerank")
+
+
+def test_model_usage_is_attributed_to_each_actual_embedding_request(
+    study: Study, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Distinct known query counts expose any mistaken substitution of a diagnostic probe.
+    class Metered(Vectors):
+        next_query_count = 11
+
+        def embed(
+            self, texts: Sequence[str], *, purpose: Literal["query", "document"]
+        ) -> EmbeddingBatch:
+            batch = super().embed(texts, purpose=purpose)
+            if purpose == "document":
+                return replace(batch, input_tokens=5 * len(texts))
+            count = self.next_query_count
+            self.next_query_count += 1
+            return replace(batch, input_tokens=count)
+
+    provider = Metered()
+    monkeypatch.setitem(
+        app.dependency_overrides, get_provider, lambda: {"vectors": provider}.__getitem__
+    )
+    raw = study.run()
+    identity = raw["models"]["embeddings"]["vectors"]
+    for row in raw["indexing"]:
+        if row["stage"] == "embedding":
+            build = row["response"]
+            assert (
+                build["embedding_space"] == identity
+                and build["inferred_chunks"] == build["chunk_count"]
+            )
+            assert (
+                row["embedding_tokens"] == build["embedding_tokens"] == 5 * build["inferred_chunks"]
+            )
+            assert row["usage"] == {"input_tokens": row["embedding_tokens"]}
+    counts = [row["response"]["retrieval"]["embedding_tokens"] for row in raw["observations"]]
+    assert counts == [None, 11, 12, 13]
+    study.reader.fail = True
+    failed = study.run()
+    for row in failed["indexing"]:
+        if row["stage"] == "embedding":
+            assert (
+                row["reused"] and row["embedding_tokens"] == row["response"]["inferred_chunks"] == 0
+            )
+    for row, expected in zip(failed["observations"], (None, 14, 16, 18), strict=True):
+        assert row["failure_trace"]["embedding_tokens"] == expected
+        assert row["failure_trace"]["embedding_space"] == (None if expected is None else identity)
+        assert row["retrieval_probe"]["retrieval"]["embedding_tokens"] == (
+            None if expected is None else expected + 1
+        )
 
 
 def test_off_corpus_and_changed_source_rejected(study: Study) -> None:

@@ -5,7 +5,7 @@ from functools import partial
 
 import psycopg
 
-from atlas_knowledge.application.embeddings import validated_embed
+from atlas_knowledge.application.embeddings import validated_embedding_batch
 from atlas_knowledge.application.indexing import StorageUnavailable
 from atlas_knowledge.application.retrieval import (
     CandidateReader,
@@ -32,11 +32,14 @@ def search(
     """Return candidate evidence and final hits from one database visibility snapshot."""
     space = None
     vector = None
+    embedding_tokens = None
     if settings.strategy in {"semantic", "hybrid"}:
         if provider is None:
             raise EmbeddingUnavailable("Select an embedding profile for semantic retrieval.")
         space = provider.space
-        (vector,) = validated_embed(provider, (query,), purpose="query")
+        batch = validated_embedding_batch(provider, (query,), purpose="query")
+        (vector,) = batch.vectors
+        embedding_tokens = batch.input_tokens
         if provider.space != space:
             raise EmbeddingUnavailable("Provider identity changed while embedding the query.")
         # Inference can outlive a policy change. Resolve grants again before reading documents.
@@ -45,6 +48,8 @@ def search(
     try:
         with transaction(dsn, read_snapshot=True) as conn:
             reader = CandidateReader(partial(lexical, conn), partial(semantic, conn))
-            return rank_snapshot(reader, scope, metadata, query, settings, space, vector)
+            return rank_snapshot(
+                reader, scope, metadata, query, settings, space, vector, embedding_tokens
+            )
     except psycopg.Error as error:
         raise StorageUnavailable("The retrieval index is unavailable.") from error

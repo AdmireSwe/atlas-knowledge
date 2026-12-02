@@ -98,7 +98,12 @@ def execute(
             check_access()
             timings[stage] = _elapsed_ms(start)
             error.trace = FailureTrace(
-                stage, model, {**timings, "total": _elapsed_ms(started)}, usage
+                stage,
+                model,
+                {**timings, "total": _elapsed_ms(started)},
+                usage,
+                result.space,
+                result.embedding_tokens,
             )
             raise
         timings[stage] = _elapsed_ms(start)

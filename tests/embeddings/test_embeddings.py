@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 import pytest
 
@@ -16,6 +16,7 @@ from atlas_knowledge.application.embeddings import (
     MAX_BATCH_SIZE,
     normalized_vector,
     validated_embed,
+    validated_embedding_batch,
 )
 from atlas_knowledge.application.retrieval import EmbeddingUnavailable
 from atlas_knowledge.domain.retrieval import EmbeddingBatch, EmbeddingSpace
@@ -195,6 +196,88 @@ def test_ollama_checks_manifest_before_and_after_embedding(
 
 
 @pytest.mark.parametrize(
+    ("usage", "expected"),
+    [
+        ({}, None),
+        ({"usage": {}}, None),
+        ({"usage": None}, None),
+        ({"usage": {"prompt_tokens": None}}, None),
+        ({"usage": {"total_tokens": 19}}, None),
+        ({"usage": {"prompt_tokens": 0}}, 0),
+        ({"usage": {"prompt_tokens": 17, "total_tokens": 19}}, 17),
+    ],
+)
+def test_openai_reports_batch_prompt_tokens(usage: dict[str, object], expected: int | None) -> None:
+    reply = {
+        "model": SPACE.revision,
+        "data": [{"index": 1, "embedding": [0, 3]}, {"index": 0, "embedding": [3, 0]}],
+        **usage,
+    }
+    with wire([Reply(reply)]) as (base, calls):
+        provider = RemoteEmbeddings(SPACE, "openai-compatible", base, None)
+        batch = validated_embedding_batch(provider, ["one", "two"], purpose="document")
+    assert batch.vectors == ((1.0, 0.0), (0.0, 1.0))
+    assert batch.input_tokens == expected
+    assert [call.path for call in calls] == ["/embeddings"]
+
+
+@pytest.mark.parametrize(
+    ("usage", "expected"),
+    [
+        ({}, None),
+        ({"eval_count": 13}, None),
+        ({"prompt_eval_count": None}, None),
+        ({"prompt_eval_count": 0}, 0),
+        ({"prompt_eval_count": 11, "eval_count": 13}, 11),
+    ],
+)
+def test_ollama_reports_prompt_evaluation_count(
+    usage: dict[str, object], expected: int | None
+) -> None:
+    space = EmbeddingSpace("ollama", "lab:7", "sha256:" + DIGEST, 2)
+    info = Reply({"models": [{"name": space.model, "digest": DIGEST}]})
+    reply = Reply({"model": space.model, "embeddings": [[0, 2]], **usage})
+    with wire([info, reply, info]) as (base, calls):
+        provider = RemoteEmbeddings(space, "ollama", base, None)
+        batch = validated_embedding_batch(provider, ["beam"], purpose="query")
+    assert [call.path for call in calls] == ["/api/tags", "/api/embed", "/api/tags"]
+    assert batch.vectors == ((0.0, 1.0),)
+    assert batch.input_tokens == expected
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        [],
+        "17",
+        {"prompt_tokens": False},
+        {"prompt_tokens": -1},
+        {"prompt_tokens": 2.5},
+        {"prompt_tokens": "3"},
+    ],
+)
+def test_openai_rejects_malformed_embedding_usage(usage: object) -> None:
+    reply = Reply(
+        {"model": SPACE.revision, "data": [{"index": 0, "embedding": [1, 0]}], "usage": usage}
+    )
+    with wire([reply]) as (base, _):
+        provider = RemoteEmbeddings(SPACE, "openai-compatible", base, None)
+        with pytest.raises(EmbeddingUnavailable):
+            validated_embedding_batch(provider, ["sample"], purpose="query")
+
+
+@pytest.mark.parametrize("count", [True, -7, 3.5, "12", [4]])
+def test_ollama_rejects_invalid_embedding_count(count: object) -> None:
+    space = EmbeddingSpace("ollama", "lab:7", "sha256:" + DIGEST, 2)
+    info = Reply({"models": [{"name": space.model, "digest": DIGEST}]})
+    reply = Reply({"model": space.model, "embeddings": [[1, 0]], "prompt_eval_count": count})
+    with wire([info, reply, info]) as (base, _):
+        provider = RemoteEmbeddings(space, "ollama", base, None)
+        with pytest.raises(EmbeddingUnavailable):
+            validated_embedding_batch(provider, ["sample"], purpose="document")
+
+
+@pytest.mark.parametrize(
     "source",
     [
         [False, 1],
@@ -246,6 +329,19 @@ def test_batch_contract_guards_inputs_and_space_identity() -> None:
     assert good.calls == 0
     with pytest.raises(EmbeddingUnavailable, match="number"):
         validated_embed(good, ["1", "2"], purpose="query")
+
+
+@pytest.mark.parametrize("count", [True, -1, 2.5, "3"])
+def test_batch_validation_rejects_invalid_programmatic_count(count: object) -> None:
+    provider = FixtureProvider(EmbeddingBatch(SPACE, ((4, 0),), input_tokens=cast(int, count)))
+    with pytest.raises(EmbeddingUnavailable):
+        validated_embedding_batch(provider, ["sample"], purpose="query")
+
+
+def test_vector_only_wrapper_preserves_normalized_vectors() -> None:
+    provider = FixtureProvider(EmbeddingBatch(SPACE, ((4, 0),), input_tokens=7))
+    assert validated_embed(provider, ["sample"], purpose="document") == ((1.0, 0.0),)
+    assert provider.calls == 1
 
 
 @pytest.mark.parametrize(

@@ -77,7 +77,7 @@ def test_phase_separation_and_known_vs_missing_embedding_costs() -> None:
         "phase": "indexing",
         "status": "ok",
         "embedding_tokens": 2000,
-        "embedding_model": emb_id,
+        "embedding_model": {**emb_id, "dimensions": 384, "fingerprint": "index-space-id"},
     }
     query = {**row, "embedding_applicable": True, "embedding_model": emb_id, "embedding_tokens": 25}
     summary = summarize_execution([index, query], card)

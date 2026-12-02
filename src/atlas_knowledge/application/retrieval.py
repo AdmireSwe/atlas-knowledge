@@ -52,6 +52,7 @@ class SearchResult:
     lexical: tuple[Candidate, ...]
     semantic: tuple[Candidate, ...]
     hits: tuple[RankedHit, ...]
+    embedding_tokens: int | None = None
 
 
 def rank_snapshot(
@@ -62,6 +63,7 @@ def rank_snapshot(
     settings: SearchSettings,
     space: EmbeddingSpace | None,
     vector: Vector | None,
+    embedding_tokens: int | None = None,
 ) -> SearchResult:
     words: tuple[Candidate, ...] = ()
     vectors: tuple[Candidate, ...] = ()
@@ -79,4 +81,5 @@ def rank_snapshot(
         words,
         vectors,
         rank_candidates(settings, words, vectors),
+        embedding_tokens,
     )
