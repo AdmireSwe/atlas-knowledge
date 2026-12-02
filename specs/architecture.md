@@ -1,6 +1,6 @@
 # Architecture
 
-The M0 runtime has three parts. The Python package serves a liveness endpoint at `GET /api/v1/health` with the response `{"status":"ok"}`. It can answer before a database or model is configured. The React development shell requests that endpoint to display availability. A separate local Compose service provides PostgreSQL and pgvector for development and integration checks. M1 adds the document endpoints and transactional store described below. M2 adds lexical and semantic indexes, scoped search and rank fusion. M3 adds reranking and cited answers over the same authorized search results.
+The M0 runtime has three parts. The Python package serves a liveness endpoint at `GET /api/v1/health` with the response `{"status":"ok"}`. It can answer before a database or model is configured. The React development shell requests that endpoint to display availability. A separate local Compose service provides PostgreSQL and pgvector for development and integration checks. M1 adds the document endpoints and transactional store described below. M2 adds lexical and semantic indexes, scoped search and rank fusion. M3 adds reranking and cited answers over the same authorized search results. M4 measures these pipelines and persists source-protected evaluation evidence.
 
 ## Boundaries and dependencies
 
@@ -65,6 +65,10 @@ The server gives each admitted passage a request-local evidence ID and sends its
 
 An evaluation run calls the same authorized retrieval and generation use cases as an interactive request. Record corpus, judgments, index and model revisions, configuration, per-query rankings, citations and stage durations. Contrasting chunkers or embedding spaces requires distinct index representations of the same versioned corpus. Correlate token counts with the reporting provider and cost estimates with a versioned price table. Preserve missing measurements as unknown. Metric definitions, scoring units and dataset conventions are specified in the [evaluation protocol](../docs/evaluation/methodology.md).
 
+An evaluation snapshots the split's declared source publications in dedicated collections. The runner drives the v1 endpoints on loopback with an exact source-scoped credential. Each matrix cell records its full retrieval and generation response or an explicit failure. After a generation failure a separately timed retrieval probe can recover the ranking on the same corpus. The requested matrix and its effective model and index profiles have separate content digests. The reporting layer groups chunks by source document, applies independent support labels to exact claim and citation occurrences, and keeps missing usage or prices unknown.
+
+The operator CLI creates an immutable PostgreSQL run. A subsequent review creates a new run linked to its original evidence. Reading a result through `GET /api/v1/workspaces/{workspace_id}/evaluations/{run_id}` requires current grants for the full judged source pool, including documents absent from the returned rankings. Public study jobs create isolated databases containing only the version-controlled redistributable corpus. [Evaluation decision](../docs/adr/0007-evaluation.md) · [Running evaluations](../docs/evaluation/running.md)
+
 ## Decision records
 
 - [Backend boundaries and stack](../docs/adr/0001-modular-monolith.md)
@@ -73,3 +77,4 @@ An evaluation run calls the same authorized retrieval and generation use cases a
 - [Credentials and document processing](../docs/adr/0004-ingestion-boundaries.md)
 - [Retrieval indexes and model identity](../docs/adr/0005-retrieval-indexes.md)
 - [Bounded inference and citation resolution](../docs/adr/0006-grounded-inference.md)
+- [Frozen evaluations and access to run evidence](../docs/adr/0007-evaluation.md)

@@ -2,7 +2,7 @@
 
 ATLAS Knowledge is an open-source retrieval-augmented generation (RAG) platform in development. Its goal is to let teams index their own documents, retrieve evidence within a workspace’s access rules, and evaluate how retrieval decisions affect answers and citations.
 
-**Current status — M3 reranking and grounded generation.** The versioned API ingests documents, searches authorized chunks, reranks candidates with a local cross-encoder, and generates claim-level answers with resolvable quotations. The browser provides a development status page. [Milestones](specs/roadmap.md)
+**Current status — M4 evaluation and benchmarking.** ATLAS can compare retrieval and grounded answers across frozen datasets, embedding models and chunking configurations using its versioned API. An authorized result retains per-query evidence and independent support assessments. [Running evaluations](docs/evaluation/running.md) · [Milestones](specs/roadmap.md)
 
 ## Run the API and web client
 

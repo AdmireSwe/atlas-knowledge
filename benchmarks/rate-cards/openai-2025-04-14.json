@@ -1,0 +1,19 @@
+{
+  "as_of": "2025-04-14",
+  "currency": "USD",
+  "unit": "million_tokens",
+  "source": "https://openai.com/index/gpt-4-1/",
+  "rates": [
+    {
+      "model": {
+        "provider": "openai-compatible@d9617135d6fdd0a2cde722d637a1dfcc3da37515708b3ea5d66ae607c8ac785e",
+        "model": "gpt-4.1-mini",
+        "revision": "gpt-4.1-mini-2025-04-14"
+      },
+      "input": "0.40",
+      "cached_input": "0.10",
+      "output": "1.60",
+      "embedding": null
+    }
+  ]
+}

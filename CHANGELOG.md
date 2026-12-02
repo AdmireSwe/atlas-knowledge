@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added versioned evaluation datasets, configurable comparison runs through the production API, immutable scoped results, blind factual-support review and reproducible reports. Added a pinned MiniLM sentence encoder alongside the existing static-vector baseline.
+
 - Added v1 reranking and cited-answer endpoints over authorized search results, a pinned local cross-encoder, and schema-constrained OpenAI-compatible and Ollama generation. Responses preserve retrieval evidence and resolve verbatim quotations to immutable publications. Model identities, stage timings and available token counts accompany the result.
 
 - Added authenticated lexical, semantic and hybrid chunk search with per-stage evidence and versioned citations. PostgreSQL migrations backfill lexical terms for existing publications. Document embedding builds are revision-checked and keyed to the selected model space.

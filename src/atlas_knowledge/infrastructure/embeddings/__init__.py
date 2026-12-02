@@ -13,6 +13,7 @@ from atlas_knowledge.infrastructure.configuration import read_configuration
 from atlas_knowledge.infrastructure.provider_http import endpoint, ollama_revision
 
 from .local import LocalEmbeddings
+from .minilm import MiniLMEmbeddings
 from .remote import RemoteEmbeddings
 
 
@@ -34,9 +35,14 @@ class _Local(_Profile):
     wheel_path: str
 
 
+class _MiniLM(_Profile):
+    kind: Literal["minilm"]
+    model_directory: str
+
+
 class _Configuration(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
-    profiles: dict[str, Annotated[_Remote | _Local, Field(discriminator="kind")]]
+    profiles: dict[str, Annotated[_Remote | _Local | _MiniLM, Field(discriminator="kind")]]
 
 
 def get_provider(alias: str) -> EmbeddingProvider:
@@ -48,6 +54,10 @@ def get_provider(alias: str) -> EmbeddingProvider:
         profile = config.profiles.get(alias)
         if profile is None:
             raise EmbeddingUnavailable("The requested embedding profile is unavailable.")
+        if isinstance(profile, _MiniLM):
+            return MiniLMEmbeddings.configured(
+                profile.model, profile.revision, profile.dimensions, Path(profile.model_directory)
+            )
         if isinstance(profile, _Local):
             return LocalEmbeddings.configured(
                 profile.model, profile.revision, profile.dimensions, Path(profile.wheel_path)

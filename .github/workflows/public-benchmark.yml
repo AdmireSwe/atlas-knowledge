@@ -1,0 +1,70 @@
+name: Public evaluation benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - '.github/workflows/public-benchmark.yml'
+      - 'benchmarks/field-manual-v1/**'
+      - 'scripts/setup-benchmark-models.sh'
+      - 'scripts/public-benchmark.py'
+      - 'scripts/run-public-benchmark.sh'
+      - 'src/atlas_knowledge/evaluation/**'
+      - 'src/atlas_knowledge/infrastructure/embeddings/**'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Measure frozen public corpus
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - run: python -m pip install uv==0.13.9
+      - name: Execute the frozen matrix with pretrained models
+        run: |
+          ./scripts/setup-benchmark-models.sh "$RUNNER_TEMP/atlas-models"
+          source "$RUNNER_TEMP/atlas-models/models.env"
+          trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
+          ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/public-evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: field-manual-primary
+          path: ${{ runner.temp }}/public-evidence/
+          if-no-files-found: error
+  reproduce:
+    name: Reproduce on a fresh runner
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - run: python -m pip install uv==0.13.9
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: field-manual-primary
+          path: ${{ runner.temp }}/original
+      - name: Restore publication identities and rerun every query
+        run: |
+          ./scripts/setup-benchmark-models.sh "$RUNNER_TEMP/atlas-models"
+          source "$RUNNER_TEMP/atlas-models/models.env"
+          trap 'kill "$ATLAS_BENCHMARK_SERVER_PID" 2>/dev/null || true' EXIT
+          ./scripts/run-public-benchmark.sh "$RUNNER_TEMP/reproduced-evidence" "$RUNNER_TEMP/original/public-index.dump"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: field-manual-repeat
+          path: ${{ runner.temp }}/reproduced-evidence/
+          if-no-files-found: error
