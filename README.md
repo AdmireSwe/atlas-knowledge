@@ -1,16 +1,77 @@
 # ATLAS Knowledge
 
-ATLAS Knowledge is an open-source retrieval-augmented generation (RAG) platform in development. Its goal is to let teams index their own documents, retrieve evidence within a workspace’s access rules, and evaluate how retrieval decisions affect answers and citations.
+**A self-hosted RAG platform that traces an answer back to the exact passage and document revision it came from.** Publish a collection, compare lexical and vector search, then inspect what the model saw and whether its citations support its claims. The web console, typed Python SDK and CLI share the same scoped API.
 
-**Workspace console.** Explore the measured public benchmark, or connect a bearer credential to manage authorized documents, run retrieval and cited answers, inspect historical passages and compare saved evaluations. The console supports light and dark themes. [Workspace screenshot gallery](docs/screenshots/workspace/README.md) · [Evaluation guide](docs/evaluation/running.md) · [Milestones](specs/roadmap.md)
+[Run the reading-room quickstart](docs/quickstart.md) · [Read the engineering case study](docs/case-study.md) · [Inspect the measured benchmark](benchmarks/results/field-manual-v1/report.md) · [Explore the screenshots](docs/screenshots/workspace/README.md)
 
-[![ATLAS workspace overview with Field Manual retrieval and citation metrics](docs/screenshots/workspace/overview-light.png)](docs/screenshots/workspace/README.md)
+[![ATLAS workspace console showing measured retrieval quality and citation support](docs/screenshots/workspace/overview-light.png)](docs/screenshots/workspace/README.md)
 
-**Self-hosted deployment.** The M6 deployment runs the API, web client and PostgreSQL/pgvector with scoped bearer credentials, structured operational events, readiness checks and a tested recovery command. The web console uses the same scoped credentials as the API. [Operator runbook](docs/operations.md) · [Telemetry fields and units](docs/operations/telemetry.md) · [Milestones](specs/roadmap.md)
+## Try the 0.1.0 release candidate
 
-## Measured retrieval and answer quality
+The candidate includes the Python wheel and source distribution, built Linux amd64 service images, a Compose deployment, checksums and a software bill of materials. The quickstart starts an isolated PostgreSQL/pgvector database and publishes three Apache-2.0 reading-room procedures. Its lexical search uses your CPU and requires no model account. Candidate artifacts are available through the reviewed GitHub Actions run ahead of maintainer approval. [Installation, prerequisites and complete commands](docs/quickstart.md) · [Release artifacts and verification](docs/release.md)
 
-Field Manual has 36 synthetic documents and 18 questions. All six methods ran on the same 24 held-out documents and 12 questions. The retrieval metrics below average the 11 answerable questions. MiniLM found every directly relevant document in its top three. The keyword search returned no matches for the full questions, so fusion preserved the static-vector ordering.
+Once the client is installed and the demo is running, these commands use its scoped token file to publish the corpus, search it and read the matching revision.
+
+```bash
+export ATLAS_API_URL="http://127.0.0.1:${ATLAS_WEB_PORT:-8090}"
+export ATLAS_TOKEN_FILE="$ATLAS_STATE_DIR/bootstrap.token"
+atlas session
+python examples/reading_room_demo.py --workspace example --collection manuals
+atlas --json search binder --workspace example --collection manuals
+atlas document --workspace example --collection manuals --source periodicals --revision 1
+```
+
+The `periodicals` source says to send a serial to the binder after twelve issues. The same client package can recover the exact search hit from its published revision.
+
+```python
+import os
+from pathlib import Path
+from atlas_knowledge.sdk import AtlasClient, SearchRequest
+
+client = AtlasClient(
+    os.environ["ATLAS_API_URL"],
+    Path(os.environ["ATLAS_TOKEN_FILE"]).read_text().strip(),
+)
+hit = client.search("example", SearchRequest(collections=["manuals"], query="binder")).hits[0]
+document = client.document("example", "manuals", hit.source_key, revision=hit.revision)
+print(document.sections[hit.section_ordinal].text[hit.start : hit.end])
+```
+
+The SDK also builds embeddings, searches with lexical, semantic or hybrid strategies, reranks, generates cited answers and resolves citations. The CLI provides human-readable output and `--json` for automation. Evaluation discovery and report reads use HTTP. Launching a labelled evaluation uses the designated operator environment with a scoped credential and database login. [SDK reference](docs/sdk.md) · [CLI reference and exit codes](docs/cli.md) · [Operator evaluation guide](docs/evaluation/running.md)
+
+## From a file to a cited answer
+
+| Capability | What you can inspect |
+| --- | --- |
+| Publish and revise | Ingest text PDF, DOCX body paragraphs, UTF-8 Markdown, HTML, TXT or JSON. Compare revision history, content digests, parser/chunker fingerprints and section-relative offsets. |
+| Retrieve and rerank | Inspect lexical and semantic candidates, their scores, the reciprocal rank fusion order and optional cross-encoder scores. Workspace, collection, source and metadata filters constrain the candidate pool. |
+| Ask a question | The generator receives bounded passages with evidence IDs. Each accepted citation has a uniquely locatable quote, an immutable revision and a page number when the parser knows it. |
+| Compare configurations | Inspect per-query rankings, abstentions, failures, latency, token usage and blind factual-support judgments. Restore the public benchmark snapshot and repeat the measurements. |
+
+[![Installed ATLAS console showing a source-limited museum reader inspecting revision 2 of the reference desk guide](docs/screenshots/workspace/installed-release.png)](docs/screenshots/workspace/README.md)
+
+The hosted release check captured this view through the packaged Nginx image. A museum reader could inspect the guide’s second revision. The test subsequently revoked the credential and verified that the application cleared the private view. [Installed release journey](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46920243339/job/143599364107)
+
+## System architecture
+
+```mermaid
+flowchart LR
+    Client["React console · Python SDK · CLI"] -->|HTTP /api/v1| API["FastAPI and scoped authorization"]
+    API --> Parse["Bounded Linux parser and chunker"]
+    Parse -->|Atomic publication| DB[("PostgreSQL 17 + pgvector")]
+    API --> Rank["Lexical / vector retrieval and rank fusion"]
+    DB -->|Eligible passages| Rank
+    Rank --> Rescore["Optional TinyBERT reranking"]
+    Rank --> Answer["Bounded evidence and citation validation"]
+    Rescore --> Answer
+    Answer <-->|Allowed profile| Model["Local or remote generator"]
+```
+
+The backend is a modular Python 3.12 service using FastAPI, Pydantic and psycopg. One PostgreSQL transaction publishes each revision. Both full-text retrieval and pgvector exact cosine search apply the caller’s grants in SQL before selecting candidates. spaCy static vectors, MiniLM and TinyBERT have reproducible local examples or benchmark runs. Ollama and OpenAI-compatible endpoints are configured by the operator. React, TypeScript and Vite produce the static console. Nginx serves its assets and proxies the API on one origin. [System contracts](specs/architecture.md) · [Architecture decisions](docs/adr/) · [Local model reproduction](docs/evaluation/running.md)
+
+## Measured retrieval and citation quality
+
+**MiniLM retrieved every directly relevant document in its top three, yet only 6 of its 12 answer citations supported the corresponding claim.** The Field Manual study used original synthetic English workshop documents, frozen queries and genuine pretrained models. All six configurations searched the same 24 held-out documents and received 12 questions. The retrieval metrics below are means over the 11 answerable questions. [Benchmark report](benchmarks/results/field-manual-v1/report.md)
 
 | Retrieval and chunking | Recall@3 | Precision@3 | MRR@3 | nDCG@3 |
 | --- | ---: | ---: | ---: | ---: |
@@ -21,148 +82,34 @@ Field Manual has 36 synthetic documents and 18 questions. All six methods ran on
 | MiniLM, fixed 400 | 1.000 | 0.455 | 0.955 | 0.978 |
 | Hybrid with static vectors, word-aware 180 | 0.727 | 0.333 | 0.561 | 0.620 |
 
-The CPU-served Qwen2.5 0.5B generator produced 55 claim-and-citation occurrences across 72 attempts. Two independent AI reviewers from the same model family graded 42 distinct blinded cases. No human verified these judgments. Of MiniLM’s 12 answers, 6 had a supporting citation. The fresh runner reproduced all rankings and answer outcomes, including five invalid model outputs. The report identifies the failed queries and shows where retrieval and generation diverged. [Benchmark report](benchmarks/results/field-manual-v1/report.md) · [Machine-readable results](benchmarks/results/field-manual-v1/summary.json) · [Cold-trial evidence](benchmarks/results/field-manual-v1/evidence.json.gz) · [Restored-trial evidence](benchmarks/results/field-manual-v1/reproduction.json.gz) · [Blind ballots and adjudication](benchmarks/results/field-manual-v1/blind-review.json) · [Reproduction instructions](docs/evaluation/running.md)
+The full-question keyword queries matched no chunks. On the development split, searching for the literal terms `AZ-14` and `Woad` ranked the relevant documents first. Using a CPU-served Qwen2.5 0.5B generator, 55 attempts returned cited claims, 12 abstained and five failed the answer validator. Two AI reviewers from the same model family independently assessed 42 unique blinded cases. A third adjudicated their disagreement. Human validation remains outstanding. The second hosted trial reproduced all rankings and answer outcomes. [Development query evidence](benchmarks/results/field-manual-v1/lexical-development.json) · [Machine-readable results](benchmarks/results/field-manual-v1/summary.json) · [Original observations](benchmarks/results/field-manual-v1/evidence.json.gz) · [Restored trial](benchmarks/results/field-manual-v1/reproduction.json.gz) · [Blind ballots](benchmarks/results/field-manual-v1/blind-review.json)
 
-## Run the API and web client
+## Measured performance
 
-Install Python 3.12, uv 0.13.9, Node.js 24 and npm. From the repository root, start the API in one terminal.
+The 0.1.0 wheel built at `c821e09` served **42.89 successful lexical searches per second** at four concurrent clients over 384 synthetic Workshop Register documents and 2,299 chunks. The Ubuntu 24.04 runner exposed four logical CPUs on an AMD EPYC 7763 and 16.76 GB of RAM. The service used PostgreSQL 17.10, pgvector 0.8.2, genuine pretrained models and one API worker. [Machine, wheel digest and full results](benchmarks/performance/results/README.md)
 
-```sh
-uv sync --locked
-uv run --locked uvicorn atlas_knowledge.api:app --host 127.0.0.1 --port 8173
-```
+| HTTP operation | Clients | Requests | p50 ms | p95 ms | p99 ms | Successful requests/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ingest | 2 | 384 | 139.44 | 161.78 | 189.84 | 11.94 |
+| Build document embeddings | 2 | 384 | 44.33 | 56.23 | 68.83 | 23.75 |
+| Lexical search | 4 | 48 | 44.22 | 58.76 | 62.32 | 42.89 |
+| Semantic search | 4 | 48 | 74.95 | 94.62 | 113.28 | 32.06 |
+| Hybrid search | 4 | 48 | 94.42 | 115.54 | 119.15 | 28.19 |
+| Hybrid search with TinyBERT reranking | 1 | 12 | 367.44 | 371.31 | 372.38 | 2.59 |
+| Lexical search with Qwen answer | 1 | 6 | 2812.33 | 2831.88 | 2832.18 | 0.35 |
 
-In a second terminal, check the API and start the web client.
+All 1,074 normal measured requests succeeded. Separate fault probes produced HTTP 429 for rate limiting and HTTP 504 for a provider timeout. Embedding and committing the corpus ran at 142.17 chunks/s. Generation latency describes six warm requests for a repeated question, and the synthetic corpus occupied 14.84 MB in PostgreSQL. Reproduce the results on the intended data, concurrency and hardware before using them for capacity planning. [Frozen workload and budgets](benchmarks/performance/workload.json) · [Raw timings and resource samples](benchmarks/performance/results/raw.json.gz) · [Reproduction commands](benchmarks/performance/README.md)
 
-```sh
-curl -fsS http://127.0.0.1:8173/api/v1/health
-cd frontend
-npm ci
-npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
-```
+## Deployment and security
 
-The API returns `{"status":"ok"}`. Open the workspace console at `http://127.0.0.1:5173` or the OpenAPI contract at `http://127.0.0.1:8173/openapi.json`. To point the Vite development proxy at a different API, set `ATLAS_API_ORIGIN` when starting Vite. These two processes run without a database or model credentials. [Example HTTP requests](examples/health.http)
+The supplied Linux Compose deployment exposes one loopback web listener. An operator supplies TLS for remote access, keeps bearer secrets and provider configuration private, and maintains database backups. Reader, writer and administrator roles work within explicit workspace and source grants. Model use additionally requires a permitted purpose and profile. The API rechecks access before provider transfers and result delivery. A restricted parser worker handles untrusted files. Scanned PDFs require OCR before ingestion. Uploads are limited to 8 MiB each. [Operator runbook](docs/operations.md) · [Security and private reporting](SECURITY.md) · [Telemetry fields and units](docs/operations/telemetry.md)
 
-The overview reads the public Field Manual release directly from the API and works without a credential. For private data, migrate the database and configure a credential as described below, then choose **Connect workspace**. The access token stays in tab memory. A reload or sign-out clears it. Credentials with the `reader` role inspect sources and evaluations. A `writer` can also publish documents and build indexes. An `admin` with a current grant can register display names for granted workspaces and collections and change workspace defaults in Settings. Operators provision new scopes and provider endpoints outside the console. [Workspace contracts](specs/architecture.md#m5-workspace-contracts)
+## Explore the project
 
-For an isolated demonstration with sample documents and the two measured M4 trials, run `./scripts/check-workspace-web.sh --serve` after installing the frontend dependencies. This starts PostgreSQL, the API, a loopback model fixture and the built client. The launch output identifies the local credential file. [Demonstration and screenshots](docs/screenshots/workspace/README.md)
-
-## Run the local database
-
-With Docker Engine and Compose 2.23.1 or later available, copy `.env.example` to `.env` and set `ATLAS_DB_PASSWORD` to a locally generated value before the first start. PostgreSQL uses it when initializing the data volume. Set `ATLAS_DB_PORT` to override the default loopback port of 5432.
-
-```sh
-docker compose --env-file .env -f deployment/compose.yaml up -d --wait
-docker compose --env-file .env -f deployment/compose.yaml exec db psql -U atlas -d atlas -c "SELECT extversion FROM pg_extension WHERE extname = 'vector';"
-docker compose --env-file .env -f deployment/compose.yaml down
-```
-
-The named volume retains the database after shutdown. For a disposable check of database capabilities, document indexing and persistence, run `./scripts/check-database.sh`. The script provisions its own database and credentials.
-
-## Ingest and inspect a document
-
-Use Linux for the ingestion service. Start the development database as above and leave it running. Stop the liveness-only API process if it is still running. In that terminal, load the trusted local Compose settings and migrate the database. This example assumes a hex-generated local database password.
-
-```sh
-. ./.env
-export ATLAS_DATABASE_URL="postgresql://atlas:${ATLAS_DB_PASSWORD}@127.0.0.1:${ATLAS_DB_PORT:-5432}/atlas"
-uv run --locked python -m atlas_knowledge.infrastructure.storage.migrate
-```
-
-Generate a local bearer credential and a private grant file. The shell keeps the token for the client requests below and exports the grant file path to the API process. The example grants access to the `manuals` collection of the `demo` workspace.
-
-```sh
-token=$(openssl rand -hex 32)
-digest=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
-export ATLAS_ACCESS_FILE=$(mktemp)
-printf '{"credentials":[{"sha256":"%s","principal":"local-editor","grants":[{"workspace_id":"demo","collection_id":"manuals"}]}]}\n' "$digest" > "$ATLAS_ACCESS_FILE"
-uv run --locked uvicorn atlas_knowledge.api:app --host 127.0.0.1 --port 8173 &
-```
-
-Once the API reports startup, use the same terminal to write a document and read its persisted text and chunk spans. Repeating the PUT with the same bytes and index profile returns the same publication. To replace it, pass the current revision as `?expected_revision=1`. A stale update returns HTTP 409.
-
-```sh
-document=http://127.0.0.1:8173/api/v1/workspaces/demo/collections/manuals/documents/overview
-curl --fail-with-body -X PUT -H "Authorization: Bearer $token" -H "Content-Type: text/markdown" --data-binary @README.md "$document"
-curl --fail-with-body -H "Authorization: Bearer $token" "$document/revisions/1"
-```
-
-Uploads support text PDFs, DOCX body paragraphs, and UTF-8 Markdown, HTML, TXT and JSON objects or arrays. A scan without extractable text requires OCR before upload. PDF sections carry physical page numbers. DOCX sections have no page number because pagination depends on layout. Uploads are limited to 8 MiB each. [Parser budgets](src/atlas_knowledge/infrastructure/parsing/limits.py)
-
-The OpenAPI document describes the upload formats, chunking parameters and returned fields. The [indexing contract](specs/architecture.md#m1-indexing-contracts) defines version identity and offset semantics.
-
-## Search the indexed collection
-
-The migration indexes existing publications for lexical search. Using the local API and bearer credential above, search the active document and inspect its ranking evidence.
-
-```sh
-search_url=http://127.0.0.1:8173/api/v1/workspaces/demo/search
-curl --fail-with-body -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
-  --data '{"collections":["manuals"],"query":"retrieval","strategy":"lexical","limit":5}' "$search_url"
-```
-
-For semantic or hybrid search, configure a profile in the operator-owned JSON file named by `ATLAS_EMBEDDING_PROFILES_FILE`. This example reads a secret from the server environment and expects an OpenAI-compatible endpoint whose response identifies the configured immutable deployment. Replace the URL, model, revision and dimensions with your provider’s values.
-
-```json
-{"profiles":{"manuals-v1":{
-  "kind":"openai-compatible","base_url":"https://embeddings.example.org/v1",
-  "api_key_env":"EMBEDDING_API_KEY","model":"manuals-encoder",
-  "revision":"manuals-encoder-2026-01","dimensions":768
-}}}
-```
-
-Ollama profiles use `"kind":"ollama"`, the server root as `base_url`, the installed model tag, its full manifest SHA-256 as `revision`, and the model's dimensions. Keep the tag bound to that digest while serving requests. Remote endpoints require HTTPS outside loopback. Restart the API if you change its environment. Build embeddings for each eligible active publication before searching that space. A revision conflict requests a fresh read of the active revision. An incomplete index yields HTTP 409.
-
-```sh
-curl --fail-with-body -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
-  --data '{"embedding_profile":"manuals-v1","expected_revision":1}' "$document/embeddings"
-curl --fail-with-body -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
-  --data '{"collections":["manuals"],"query":"knowledge search","strategy":"hybrid","embedding_profile":"manuals-v1","lexical_depth":30,"semantic_depth":30,"rrf_k":60,"limit":5}' \
-  "$search_url" > retrieval-result.json
-```
-
-The response contains the effective settings, authorized inputs to ranking, individual ranks and scores, and the final hits. Each hit carries the source, content version, publication revision, representation, chunk ordinal, page and Unicode span. Keep exported evidence under the same access policy as its source documents. Use `metadata` for exact section-metadata matches, for example `{"metadata":{"title":"Workshop ledger"}}`. [Index design and reproducibility](docs/adr/0005-retrieval-indexes.md)
-
-### Reproduce a pretrained local model run
-
-Download the official `en_core_web_md-3.8.0-py3-none-any.whl` release, then run the example from the checkout. It verifies the model digest, starts an isolated PostgreSQL database and Uvicorn, embeds the labelled workshop corpus, and prints lexical, semantic and hybrid results. The model wheel is MIT-licensed. The trained Explosion Vectors it uses are published under CC0. [Official model wheel](https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.8.0/en_core_web_md-3.8.0-py3-none-any.whl) · [Local example](examples/local_retrieval.py)
-
-```sh
-uv run --locked --extra local-embeddings python examples/local_retrieval.py /absolute/path/to/en_core_web_md-3.8.0-py3-none-any.whl
-```
-
-## Generate a cited answer
-
-Set `ATLAS_GENERATION_PROFILES_FILE` in the API process. For an OpenAI-compatible endpoint, use an operator-controlled profile such as the following. Replace the example deployment and URL. The deployment must stay bound to the same weights and support native JSON-schema output.
-
-```json
-{"profiles":{"manuals-chat":{
-  "kind":"openai-compatible","base_url":"https://models.example.org/v1",
-  "api_key_env":"GENERATION_API_KEY","model":"manuals-instruct",
-  "revision":"manuals-instruct-2026-01","timeout_seconds":60
-}}}
-```
-
-For Ollama, set `kind` to `ollama`, `base_url` to the server root, `model` to the installed tag and `revision` to its full manifest SHA-256. A local server can use loopback HTTP. Keep the tag bound to that digest throughout inference.
-
-```sh
-curl --fail-with-body -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
-  --data '{"collections":["manuals"],"query":"Which retrieval strategies does ATLAS support?","generation_profile":"manuals-chat"}' \
-  http://127.0.0.1:8173/api/v1/workspaces/demo/answers
-```
-
-The `claims` array is the answer. Each citation identifies the exact quote, document version, publication revision, page when known, and section offsets. Open the document's `/revisions/{revision}` route to inspect the source. A valid quotation establishes where the quoted text occurs. Whether it supports the claim requires a separate judgment.
-
-To enable reranking, download the pinned FlashRank TinyBERT archive, export its absolute path as `ATLAS_RERANKER_MODEL_FILE`, and start the API with `uv run --locked --extra reranking uvicorn atlas_knowledge.api:app`. Add `"reranker_profile":"tinybert","rerank_depth":10` to the answer request. To inspect just the reranking stage, send the search and reranker fields to `POST /api/v1/workspaces/{workspace_id}/rerank`. The example prints the original positions and measured logits. The published FlashRank model archive is distributed separately under CC BY-SA 4.0. [Pinned model archive](https://huggingface.co/prithivida/flashrank/resolve/4ff30d6163a07ff49500df0cb461bcace1394493/ms-marco-TinyBERT-L-2-v2.zip) · [Cross-encoder example](examples/local_reranking.py)
-
-The local generation example runs a pinned Qwen2.5 0.5B model through llama.cpp and the OpenAI-compatible adapter using a small public passage. It checks the generated claim, quotation and character offsets. [Pretrained generation example](examples/local_generation.py)
-
-## Project guide
-
-| For | Start here |
+| Goal | Start here |
 | --- | --- |
-| Product scope, system boundaries and integration contracts | [Requirements](specs/requirements.md) · [Architecture](specs/architecture.md) · [Decision records](docs/adr/) |
-| Milestone verification and parallel engineering work | [Acceptance criteria](specs/acceptance-criteria.md) · [Roadmap](specs/roadmap.md) · [Engineering instructions](AGENTS.md) |
-| Reproducing the tests and submitting a change | [Contributing](CONTRIBUTING.md) · [CI workflow](.github/workflows/ci.yml) |
-| Evaluating labelled data and designing comparisons | [Evaluation protocol](docs/evaluation/methodology.md) · [Development dataset](benchmarks/reading-room-v1/manifest.json) |
-| Project history, security reporting and licensing | [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Apache 2.0 licence](LICENSE) |
+| Run a local, model-enabled browser demonstration | [Demo setup, profiles and screenshot provenance](docs/screenshots/workspace/README.md) |
+| Understand the engineering trade-offs | [Case study](docs/case-study.md) · [Design decisions](docs/adr/) |
+| Reproduce quality measurements | [Evaluation instructions](docs/evaluation/running.md) · [Metric definitions](docs/evaluation/methodology.md) |
+| Build, test and contribute | [Contributing](CONTRIBUTING.md) · [Acceptance criteria](specs/acceptance-criteria.md) · [CI](.github/workflows/ci.yml) |
+| Review release scope and licence | [Roadmap](specs/roadmap.md) · [Changelog](CHANGELOG.md) · [Apache 2.0 licence](LICENSE) |

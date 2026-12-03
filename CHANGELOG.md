@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 release candidate
+
+- Added the typed Python SDK and `atlas` CLI for scoped document, retrieval, generation, citation and evaluation workflows. Existing v1 operations are checked against the public M5/M6 wire contract. [SDK](docs/sdk.md) · [CLI](docs/cli.md)
+- Added clean installation and interoperability checks for the wheel, source distribution and self-hosted application. Release artifacts include SHA-256 checksums, software inventories and the deployable Linux/amd64 image set. [Release procedure](docs/release.md)
+- Added a reproducible 384-document CPU workload with frozen budgets, raw latency and resource samples, and explicit error and rate-limit checks. [Performance protocol](benchmarks/performance/README.md)
 
 - Added the responsive ATLAS workspace console with document publishing and revision inspection, research and model controls, historical citation navigation, measured evaluation comparisons, and role-checked workspace settings. Added scoped session and catalog endpoints and PostgreSQL migration 5. [Application screenshots](docs/screenshots/workspace/README.md)
 

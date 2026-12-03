@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "dataset_digest": "b3f309c09efc2ce6f301af3a67c026a9078422c489c1b728d997134b15ad6a85",
+  "k": 1,
+  "depth": 3,
+  "rrf_k": 60,
+  "max_passages": 2,
+  "max_context_chars": 1600,
+  "max_output_tokens": 128,
+  "generator": "fixture-generator",
+  "chunkers": {"fixed": {"strategy": "fixed", "size": 800, "overlap": 0}},
+  "variants": [
+    {"name": "keyword", "method": "lexical", "chunking": "fixed"},
+    {"name": "vector", "method": "semantic", "chunking": "fixed", "embedding": "fixture-embedding"}
+  ]
+}

@@ -1,0 +1,15 @@
+# Installed release interoperability oracle
+
+M7-01 checks the following expectations against artifacts from one candidate revision. This oracle was written before collecting candidate results. The Bash entry point requires the candidate artifacts, their loaded images, a pinned TinyBERT archive, an installed Playwright driver and Chromium. It creates private temporary state and runs the installed Python client outside the source checkout.
+
+| Surface | Required observation |
+| --- | --- |
+| Distribution | Install the 0.1.0 wheel in a new Python 3.12 environment. The imported SDK and installed `atlas` command belong to that environment. Start the version-matched deployment archive using the three built images. Verify public liveness, operational readiness and v1 session discovery. |
+| Interoperability | Publish with the SDK, read from the CLI, build a semantic index and inspect lexical, semantic and hybrid rankings. Generate a cited answer. Publish a second revision through the CLI. Resolve and verify the original Unicode quotation and first revision using both clients. |
+| Model contracts | Call the normal production embedding and generation adapters through a loopback deterministic HTTP fixture. Exercise installed-wheel reranking against a pinned pretrained TinyBERT model when using the optional runtime. This test makes no quality or latency claim. |
+| Evaluation | Run a labelled development split through the SDK and once through the installed operator CLI, with real PostgreSQL persistence. Both immutable IDs must differ. Discover and read each run through the other client. Verify every expected observation, the dataset digest and the source revision. |
+| Access and diagnostics | Exercise reader, writer and administrator credentials, separate workspaces, source restrictions, forbidden model aliases, stale revisions, expiry, rotation, revocation, unavailable inference, bounded timeouts, rate limiting and malformed upload. Check corresponding SDK error types and CLI status codes. Inspect error output and service logs for synthetic private markers and generated credentials. |
+| Browser | Use Chromium with the released web image. Authenticate with a source-limited reader, open an actual document, capture the public example, revoke that reader and confirm private text disappears after session revalidation. |
+| Recovery | Back up the verified database, restore into another isolated project with fresh database secrets, then retrieve the old citation and persisted evaluation through the installed clients. |
+
+Ordinary calls use only the HTTP origin and a scoped bearer. Only the trusted evaluation process receives the evaluator database login and configuration. Sensitive test data and logs stay in the private temporary directory. The evidence output contains approved outcomes, versioned identities and a screenshot of the redistributable example. The M0–M6 gates, dependency and production-image scans, two-run M4 study and separate M7 performance workload retain their own CI checks.

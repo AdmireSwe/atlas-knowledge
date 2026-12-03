@@ -18,6 +18,8 @@ RUN --mount=type=secret,id=build_ca \
 FROM python
 RUN --mount=type=bind,source=deployment/patch-bookworm.sh,target=/tmp/patch-bookworm.sh,ro \
     --mount=type=secret,id=build_ca /bin/sh /tmp/patch-bookworm.sh api
+# The runtime executes the locked environment copied from the build stage.
+RUN python -m pip uninstall --yes pip && rm -rf /usr/local/lib/python3.12/ensurepip
 WORKDIR /opt/atlas
 COPY --from=build /opt/atlas/.venv .venv
 COPY --chmod=0444 deployment/launcher.py launcher.py

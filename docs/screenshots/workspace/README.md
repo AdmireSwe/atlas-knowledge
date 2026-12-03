@@ -14,7 +14,13 @@ These Chromium captures show the built web application connected to FastAPI with
 | [Workspace settings](settings.png) | Permitted defaults and operator-provided aliases for the signed-in administrator |
 | [Mobile document library](mobile-documents.png) | The same collection at 390 × 844 CSS pixels |
 
-## Reproduce the captures
+## Installed release candidate
+
+[![A museum reader inspecting revision 2 of the guide through the installed production console](installed-release.png)](installed-release.png)
+
+This 1440 × 960 Chromium capture comes from the 0.1.0 candidate at `c821e09`. The built Nginx image served the console and proxied a reader’s request for the museum guide. After verifying the revision text, the test revoked that reader and checked the browser state. The archived interoperability report records the PNG digest `edf3d46436f902916d53d4af9262180a14bec9ff26d26755d57215ff6bc3d22f`. [Hosted interoperability run](https://github.com/AdmireSwe/atlas-knowledge/actions/runs/46920243339/job/143599364107) · [Release guide](../../release.md)
+
+## Reproduce the workspace captures
 
 Install the locked frontend dependencies and Chromium in `frontend/` with `npm ci` and `npx playwright install --with-deps chromium`. From the repository root, run the following command on Linux with Python 3.12, uv, Node.js 24 and Docker Compose.
 
